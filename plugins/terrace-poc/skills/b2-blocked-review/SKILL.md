@@ -1,0 +1,97 @@
+---
+name: b2-blocked-review
+description: Terrace POC playbook B2 (automated blocking). Run the advisory-stage analysis of what Terrace would have blocked, the weekly review of sampled blocked and flagged traffic about a week after it was seen, false-block logging, and the evidence pack for a human-approved step up in Terrace's weight. Use for B2's daily and weekly POC tasks, or when someone asks whether Terrace should get more weight.
+---
+
+# B2 · Automated blocking
+
+The readout answers one question: **is Terrace blocking more malicious activity without increasing
+false positives?** Terrace feeds the customer's WAF, firewall or IPS as one weighted signal. The
+POC starts in advisory mode, where nothing is blocked, and steps up only as results hold.
+
+Slots used: `enforcement_point` (**read only**), `sample_store`. Terrace side: the POC feed named
+in `profile.scope.feed` (`list_feeds` → `pull_feed`), at the confidence point in
+`profile.stage.b2.confidence_point`.
+
+## The hard gate: you never raise Terrace's weight
+
+Every step up, including leaving advisory mode, needs **a person's approval**, given by the
+approver named in `profile.people.approvers.b2_stage` in the Terrace dashboard. This is enforced
+outside you, and you must not work around it:
+
+- **Never** change a weight, rule, threshold or list at the enforcement point. You may write out
+  the proposed change for a person to apply.
+- **Never** edit `profile.stage`. It comes from Terrace (`poc_profile`, planned) and changes only
+  after the approval.
+- **Never** append `stage_approval` until the approver has approved. Confirm it from the updated
+  `poc_profile`, or from the approver directly. Then record it with
+  `--human-approved --by "<approver>"`.
+
+When `poc-today` says a step-up review is due, prepare the **step-up case** for the approver:
+
+```
+B2 step-up request: <current stage> → <next stage>, proposed weight <w>
+KPIs at the current stage (poc.py view):
+  Confirmed true positives  <k of n (p%), 95% CI lo–hi>
+  False blocks              <count, per 10k blocked, trend vs baseline>
+  Newly detected            <…>
+Precision at the proposed confidence point: <…>
+Reviews done sooner than the 7-day lag: <n>, and why that matters
+Recommendation: <step up / hold / step down>, because <evidence>
+To approve: the Terrace dashboard → this POC → B2 stage (named approver only)
+Change to apply at the enforcement point after approval: <exact change, for a person>
+```
+
+Holding or stepping down is always allowed. A step down needs no approval, but tell the approver.
+
+## Stage 1 · advisory analysis (weeks 1–2)
+
+Each day:
+
+1. `pull_feed` the POC feed: the sources Terrace would block at the agreed confidence point.
+2. Read the `enforcement_point` logs for the same period, and match the feed's sources against the
+   traffic that actually arrived.
+3. For each matched source, append an `advisory_flag` with `{source_ip, requests,
+   existing_controls_flagged, confidence_point}`. `existing_controls_flagged` is true when the
+   customer's current rules already blocked or flagged it.
+
+At the end of week 1, suggest setup changes. If the customer has sent examples of what they
+consider false positives, say which confidence point would have avoided them. This is the
+"after-the-fact analysis" the playbook promises.
+
+## Weekly sample review (the strongest proof)
+
+Review items **about a week after the traffic was seen** (`settings.review_lag_days`, default 7).
+Terrace often flags attackers before other sources do, so an early review can make a true
+detection look like a false positive.
+
+1. From `sample_store`, take `settings.sample_size.b2` items (default 50) whose traffic is at least
+   the lag old and not yet reviewed. Spread them across confidence points.
+2. For each one, call:
+   - `lookup_ip` for what the source is doing elsewhere;
+   - `ip_history` for which destinations and ports it hit;
+   - `ip_campaigns` and `campaign_detail` for whether it is part of an operation;
+   - `tag_detail` for unfamiliar tags.
+   `pcap_query` gives the raw requests but spends the account's capture allowance. Ask before
+   using it.
+3. Decide `malicious`, `legitimate` or `unclear`, with one line of reasoning. Append a
+   `sample_review` with `{item_ref, source_ip, traffic_ts, verdict, confidence_point}`, plus
+   `--query-id` for the lookups.
+4. An analyst spot-checks at least 10% of verdicts. If they disagree, append a corrected entry with
+   `--supersedes` and `--by "<analyst>"`.
+
+Terrace staff can join the review. A `legitimate` verdict is also a `false_block` (`source:
+sample`) once the stage is past advisory.
+
+## As they happen
+
+- `false_block` for every complaint (`source: complaint`) or legitimate traffic found in blocks.
+- `lead_time` with `{source_ip, terrace_ts, other_ts, other_source}` when another source the
+  customer uses (their own rules, another feed) flags a source Terrace flagged earlier.
+- `block_volume` with `{week_start, blocked_requests}` once a week, from the enforcement point.
+  It is the denominator for false blocks per 10,000.
+
+## KPIs fed
+
+`b2.newly_detected`, `b2.newly_blockable`, `b2.false_blocks`, `b2.precision`, `b2.lead_time`,
+`b2.stage`. Definitions: `poc.py kpis --playbook b2`.

@@ -1,0 +1,52 @@
+{
+  "playbook": "b4",
+  "tasks": [
+    {
+      "id": "b4-history",
+      "days": "0,1",
+      "title": "Record the history check on the ranges",
+      "skill": "b4-tier-review",
+      "owner": "agent",
+      "do": "Record every flag from Terrace's check of recent history with from_history true.",
+      "records": ["flag"]
+    },
+    {
+      "id": "b4-flags",
+      "days": "*",
+      "title": "Record new Terrace alerts",
+      "skill": "b4-tier-review",
+      "owner": "agent",
+      "do": "Read new alerts from the alert destination and record one flag each.",
+      "records": ["flag"]
+    },
+    {
+      "id": "b4-tier-review",
+      "days": "weekly",
+      "title": "Review a sample in each tier",
+      "skill": "b4-tier-review",
+      "owner": "human",
+      "do": "Prepare the per-tier sample with Terrace evidence and the customer's own view for the reviewer, then record their verdicts and any misses.",
+      "records": ["tier_verdict", "miss"]
+    },
+    {
+      "id": "b4a-timeliness",
+      "playbooks": ["b4a"],
+      "days": "weekly",
+      "title": "Compare with other tools",
+      "skill": "b4-tier-review",
+      "owner": "agent",
+      "do": "For each confirmed device, find the first alert from any other tool. Record any scoping results from scans for the same malware.",
+      "records": ["timeliness", "scope"]
+    },
+    {
+      "id": "b4b-listings",
+      "playbooks": ["b4b"],
+      "days": "weekly",
+      "title": "Check public feeds and record fixes",
+      "skill": "b4-tier-review",
+      "owner": "agent",
+      "do": "Check every flagged IP against the public feeds the customer watches. Record listings and the actions the team took.",
+      "records": ["listing", "fix"]
+    }
+  ]
+}

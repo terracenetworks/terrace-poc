@@ -1,0 +1,41 @@
+{
+  "playbook": "b3",
+  "tasks": [
+    {
+      "id": "b3-coverage",
+      "days": "0",
+      "title": "Confirm coverage of the in-scope products",
+      "skill": "b3-vuln-triage",
+      "owner": "agent",
+      "do": "For each product in scope, find its Terrace tags and confirm sources are hitting them. Report any product with no tags to Terrace before the run starts.",
+      "records": ["note"]
+    },
+    {
+      "id": "b3-archive",
+      "days": "1-7",
+      "title": "Work through the archive of past attacks",
+      "skill": "b3-vuln-triage",
+      "owner": "agent",
+      "do": "Terrace delivers the archive in week 1. Triage its behaviours against the source code and route what is new to the customer.",
+      "records": ["attack_observation", "behaviour_routed"]
+    },
+    {
+      "id": "b3-live",
+      "days": "*",
+      "title": "Triage new attacks from the live feed",
+      "skill": "b3-vuln-triage",
+      "owner": "agent",
+      "do": "Look at new sources and tags against the in-scope products since the last run. Route new behaviours into the vulnerability workflow.",
+      "records": ["attack_observation", "behaviour_routed"]
+    },
+    {
+      "id": "b3-actions",
+      "days": "weekly",
+      "title": "Collect actions taken and check public reports",
+      "skill": "b3-vuln-triage",
+      "owner": "agent",
+      "do": "Ask the vulnerability owner what was fixed, detected or reprioritized from routed behaviours. Check for public reports or CVEs on each routed behaviour.",
+      "records": ["action", "vuln", "public_report"]
+    }
+  ]
+}

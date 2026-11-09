@@ -1,0 +1,50 @@
+{
+  "playbook": "b1",
+  "tasks": [
+    {
+      "id": "b1-known-alerts",
+      "days": "0",
+      "title": "Dry run on known alerts",
+      "skill": "b1-triage-evidence",
+      "owner": "agent",
+      "do": "Triage 3-5 past in-scope alerts with Terrace and show the evidence summaries to an analyst. Confirm the one-click rating reaches them. Record nothing to the ledger yet: the run has not started.",
+      "records": []
+    },
+    {
+      "id": "b1-triage",
+      "days": "*",
+      "title": "Triage in-scope alerts with Terrace evidence",
+      "skill": "b1-triage-evidence",
+      "owner": "agent",
+      "do": "For each new in-scope alert, assign the arm, triage it (with Terrace only in the terrace arm), and attach the evidence summary to the proposal.",
+      "records": ["evidence", "rating"]
+    },
+    {
+      "id": "b1-decisions",
+      "days": "*",
+      "title": "Pull analyst decisions and applied blocks",
+      "skill": "b1-triage-evidence",
+      "owner": "agent",
+      "do": "From the decision log, record every in-scope decision since the last run, and every approved block now live.",
+      "records": ["decision", "block"]
+    },
+    {
+      "id": "b1-block-outcomes",
+      "days": "8-30",
+      "title": "Check blocks past their effect window",
+      "skill": "b1-triage-evidence",
+      "owner": "agent",
+      "do": "For each block older than block_effect_window_days, record whether the activity stopped. Log any complaint as a false_positive.",
+      "records": ["block_outcome", "false_positive"]
+    },
+    {
+      "id": "b1-changed-decisions",
+      "days": "weekly",
+      "title": "Flag cases where Terrace changed a decision",
+      "skill": "poc-snapshot",
+      "owner": "agent",
+      "do": "Find this week's terrace-arm decisions where the evidence summary changed the proposal (for example escalate → block) and the analyst accepted it. Offer the best one for the check-in.",
+      "records": ["note"]
+    }
+  ]
+}

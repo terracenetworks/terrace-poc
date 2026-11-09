@@ -1,0 +1,40 @@
+{
+  "tasks": [
+    {
+      "id": "core-connect",
+      "days": "0",
+      "title": "Connect Terrace and discover the customer's tools",
+      "skill": "terrace-connect",
+      "owner": "agent",
+      "do": "Run terrace-connect, then terrace-discover, until every slot this POC needs is bound and has a passing slot_check. Print the completion box for the kickoff thread.",
+      "records": ["slot_check", "note"]
+    },
+    {
+      "id": "core-baseline",
+      "days": "0",
+      "title": "Confirm the baselines in the profile",
+      "skill": "poc-ledger-view",
+      "owner": "human",
+      "do": "Run poc-ledger-view and show the technical owner the baseline column. Anything blank must read 'not measured today', or have a value from the last 30 days they can stand behind. Changes go back to Terrace, not into the profile.",
+      "records": []
+    },
+    {
+      "id": "core-weekly-snapshot",
+      "days": "weekly",
+      "title": "Weekly snapshot for the check-in",
+      "skill": "poc-snapshot",
+      "owner": "agent",
+      "do": "Re-check every slot, build the week's snapshot and dashboard, and pick 1-3 cases worth discussing.",
+      "records": ["slot_check", "terrace_kpi"]
+    },
+    {
+      "id": "core-readout",
+      "days": "readout",
+      "title": "Final numbers for the readout",
+      "skill": "poc-snapshot",
+      "owner": "agent",
+      "do": "Build the final snapshot (poc.py snapshot --week 5) and the dashboard. List every required KPI with its result and target, and every case the readout should show.",
+      "records": []
+    }
+  ]
+}

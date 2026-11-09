@@ -1,0 +1,77 @@
+{
+  "playbook": "b2",
+  "tasks": [
+    {
+      "id": "b2-feed-check",
+      "days": "0",
+      "title": "Check the feed and the sample store",
+      "skill": "b2-blocked-review",
+      "owner": "agent",
+      "do": "Pull the POC feed once and fetch one item from the sample store. Confirm the enforcement point's logs show the fields advisory analysis needs. If packet captures were recorded for a simulated first stage, run the advisory analysis over them now.",
+      "records": ["slot_check"]
+    },
+    {
+      "id": "b2-advisory",
+      "days": "1-14",
+      "title": "Advisory analysis: what Terrace would have blocked",
+      "skill": "b2-blocked-review",
+      "owner": "agent",
+      "do": "Match the POC feed against yesterday's enforcement-point traffic and record each matched source. Nothing is blocked in this stage.",
+      "records": ["advisory_flag"]
+    },
+    {
+      "id": "b2-setup-suggestions",
+      "days": "7",
+      "title": "Suggest setup changes from week 1",
+      "skill": "b2-blocked-review",
+      "owner": "agent",
+      "do": "Summarize week 1's advisory flags by confidence point and suggest where on the false-positive trade-off the customer should sit. Use any customer-supplied false-positive examples.",
+      "records": ["note"]
+    },
+    {
+      "id": "b2-sample-review",
+      "days": "8,15,22,29",
+      "title": "Review the blocked/flagged traffic sample (one-week lag)",
+      "skill": "b2-blocked-review",
+      "owner": "agent",
+      "do": "Review the week's sample with Terrace evidence, then send 10% to an analyst for a spot-check.",
+      "records": ["sample_review", "false_block"]
+    },
+    {
+      "id": "b2-volume",
+      "days": "weekly",
+      "title": "Record blocked-request volume",
+      "skill": "b2-blocked-review",
+      "owner": "agent",
+      "do": "Total requests blocked at the enforcement point this week.",
+      "records": ["block_volume"]
+    },
+    {
+      "id": "b2-stepup-2",
+      "days": "14",
+      "title": "Step-up case: advisory → low weight (human approval required)",
+      "skill": "b2-blocked-review",
+      "owner": "human",
+      "do": "Prepare the step-up case and send it to the named approver. Do not change anything until they approve in the Terrace dashboard.",
+      "records": []
+    },
+    {
+      "id": "b2-stepup-3",
+      "days": "21",
+      "title": "Step-up case: low weight → raised weight (human approval required)",
+      "skill": "b2-blocked-review",
+      "owner": "human",
+      "do": "Re-check every KPI at the current stage, as the playbook requires, and prepare the step-up case. Each further increase in week 4 needs its own approval.",
+      "records": []
+    },
+    {
+      "id": "b2-record-approval",
+      "days": "15-30",
+      "title": "Record any approved step up",
+      "skill": "b2-blocked-review",
+      "owner": "agent",
+      "do": "If profile.stage.b2 changed, or the approver confirms an approval, record stage_approval with --human-approved --by <approver>, and give the person applying the change the exact enforcement-point edit.",
+      "records": ["stage_approval"]
+    }
+  ]
+}
