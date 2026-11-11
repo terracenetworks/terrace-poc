@@ -48,9 +48,11 @@ Holding or stepping down is always allowed. A step down needs no approval, but t
 
 Each day:
 
-1. `pull_feed` the POC feed: the sources Terrace would block at the agreed confidence point.
-2. Read the `enforcement_point` logs for the same period, and match the feed's sources against the
-   traffic that actually arrived.
+1. Read the `enforcement_point` logs for the day and collect the distinct source IPs.
+2. Ask which of them the POC feed lists: `pull_feed` with `config_id` and `ips` (up to 1,000 per
+   call; batch larger days). `entries` are the matches, `not_in_feed` the rest. Never pull the
+   whole feed into context. If `pull_feed` rejects `ips` (an older server), use the copy of the feed
+   the enforcement point already pulls.
 3. For each matched source, append an `advisory_flag` with `{source_ip, requests,
    existing_controls_flagged, confidence_point}`. `existing_controls_flagged` is true when the
    customer's current rules already blocked or flagged it.

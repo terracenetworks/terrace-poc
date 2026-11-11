@@ -18,12 +18,14 @@ in week 1.
 1. `list_tags` with `q` set to the product name, then `tag_detail` on each match. The tags for an
    emulated product say which behaviour and which CVE they describe. `profile.scope.products[].tags`
    lists the tags Terrace has already mapped. Start there.
-2. `tag_ips` for each tag gives the sources carrying it now. `explore_sources` with `tag` and
-   `window: "30d"` gives the counts. Use `lookup_ip` and `ip_campaigns` on a sample to see who they
-   are.
-3. For payloads, use `pcap_query` with a filter such as `"tag:<tag>"` and a 30-day window. It
-   spends the account's capture allowance, so batch the questions and confirm before running
-   more than the profile's `settings.pcap_budget`.
+2. `explore_sources` with `tag` and `window: "30d"` gives the counts and the 25 most recent
+   sources per page. Use `lookup_ip` and `ip_campaigns` on a sample to see who they are. Use
+   `tag_ips` only when the full list is needed, and write it to a file: one page is 1,000 sources.
+3. For payloads, use `pcap_query` with a filter such as `"tag:<tag>"`, a window of at most 30 days
+   and **always a `limit`** (20 is plenty). With no limit it returns up to 100,000 events of
+   several KB each. It spends the account's capture allowance, so batch the questions and confirm
+   before running more than the profile's `settings.pcap_budget`. Leave the Terrace sensor
+   addresses (`flow.LocalIP`) out of anything you route to the customer's tickets.
 
 Append an `attack_observation` (`{source_ip, product, version, asn, campaign_id}`) for the sources
 you examine. The totals come from Terrace's own counts (`terrace_kpi` for `b3.attackers` and

@@ -20,7 +20,9 @@ the profile. Most are shared.
 Terrace runs a check of recent history on the ranges before the run. Those flags arrive first and
 are recorded with `from_history: true`. After that:
 
-1. Read new Terrace alerts from `alert_destination`, or with `list_alerts` (needs `mcp:feeds`).
+1. Read new Terrace alerts from `alert_destination`. Do not use `list_alerts` for this: it returns
+   the account's whole alert history with no filter, and its alerts carry no tier (measured
+   2026-11-09).
 2. Append one `flag` per alert: `{ip, tier, alert_ts, from_history, network, asn, campaign_id}`.
 
 ## Weekly per-tier review

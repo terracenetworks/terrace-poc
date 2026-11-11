@@ -48,12 +48,14 @@ Terrace.
 
 ## 3. Prove the data path on known cases
 
-1. Call `batch_lookup_ips` with `profile.connect_checks.known_ip`, an IP Terrace has chosen as
-   known, plus `192.0.2.1`, a documentation address that should be unknown. The first must come back
-   `seen=true` and the second `seen=false`. If `connect_checks` is absent, use only the second
-   check and say so.
-2. For B2, B4A and B4B, call `list_feeds` and confirm the feed named in `profile.scope.feed` is
-   there. Then `pull_feed` it once and report the line count.
+1. Call `batch_lookup_ips` with `profile.connect_checks.known_ip` and
+   `profile.connect_checks.unknown_ip`, both chosen by Terrace when it wrote the profile. The
+   first must come back `seen=true` and the second `seen=false`. Never substitute an address of
+   your own: even documentation ranges such as `192.0.2.1` show up in Terrace's data (measured
+   2026-11-09). If `connect_checks` is absent, skip this step and say so.
+2. For B2, B4A and B4B, call `list_feeds` and confirm a feed whose `id` equals
+   `profile.scope.feed` is there. Report its `description`. Do not call `pull_feed` here: a full
+   feed can be too large for one MCP response (see `b2-blocked-review`).
 3. Record each result:
 
    ```bash
