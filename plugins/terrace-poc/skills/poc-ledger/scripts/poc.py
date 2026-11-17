@@ -202,12 +202,12 @@ class State:
         self.ledger_path = os.path.join(d, "ledger.jsonl")
         self.profile = {}
         if os.path.exists(self.profile_path):
-            with open(self.profile_path) as f:
+            with open(self.profile_path, encoding="utf-8") as f:
                 self.profile = json.load(f)
         self.raw = []
         self.bad_lines = []
         if os.path.exists(self.ledger_path):
-            with open(self.ledger_path) as f:
+            with open(self.ledger_path, encoding="utf-8") as f:
                 for n, line in enumerate(f, 1):
                     line = line.strip()
                     if not line:
@@ -293,7 +293,7 @@ def terrace_value(entries, kpi_id):
     vals = [e for e in of(entries, "terrace_kpi") if e["body"]["kpi"] == kpi_id]
     if not vals:
         return None
-    last = max(vals, key=lambda e: e["ts"])
+    last = max(vals, key=lambda e: parse_ts(e["ts"]))
     return result(last["body"]["value"], f"{last['body']['value']:g} (reported by Terrace)",
                   cases=[last["id"]])
 
@@ -416,7 +416,7 @@ def m_b2_lead(E, S):
 
 
 def m_b2_stage(E, S):
-    ap = sorted(of(E, "stage_approval"), key=lambda e: e["body"]["approved_ts"])
+    ap = sorted(of(E, "stage_approval"), key=lambda e: parse_ts(e["body"]["approved_ts"]))
     cur = S.profile.get("stage", {}).get("b2", {})
     top = ap[-1]["body"]["to_stage"] if ap else cur.get("current", "advisory")
     w = ap[-1]["body"]["weight"] if ap else cur.get("weight", 0)
@@ -610,18 +610,32 @@ KPIS = [
 ]
 KPI_BY_ID = {k[0]: k for k in KPIS}
 
-TARGET_RE = re.compile(r"^\s*(>=|<=|>|<)\s*([+-]?\d+(?:\.\d+)?)")
+TARGET_RE = re.compile(r"(>=|<=|>|<)\s*([+-]?\d+(?:\.\d+)?)")
 
 
-def target_status(value, target):
+def parse_target(target):
+    m = TARGET_RE.fullmatch(str(target).strip())
+    return (m.group(1), float(m.group(2))) if m else None
+
+
+def target_status(value, target, n=None, ci=None, min_n=10):
+    """'too few' below min_n cases, or while the 95% CI still straddles the target."""
     if value is None or not target:
         return "pending" if target else "n/a"
-    m = TARGET_RE.match(str(target))
-    if not m:
+    t = parse_target(target)
+    if not t:
         return "n/a"
-    op, num = m.group(1), float(m.group(2))
-    ok = {">=": value >= num, "<=": value <= num, ">": value > num, "<": value < num}[op]
-    return "on track" if ok else "off track"
+    op, num = t
+    meets = {">=": lambda v: v >= num, "<=": lambda v: v <= num, ">": lambda v: v > num,
+             "<": lambda v: v < num}[op]
+    if n is not None and n < min_n:
+        return "too few"
+    if ci:
+        lo, hi = meets(ci[0]), meets(ci[1])
+        if lo != hi:
+            return "too few"
+        return "on track" if lo else "off track"
+    return "on track" if meets(value) else "off track"
 
 
 def selected_kpis(S):
@@ -653,7 +667,8 @@ def compute(S, until=None):
                 weekly.append(fn(sub, S)["value"] if sub else None)
         r.update(id=kid, name=name, measured_by=by, effort=effort, playbooks=pbs, weekly=weekly,
                  required=bool(cfg.get("required")), baseline=cfg.get("baseline", "not set"),
-                 target=cfg.get("target", ""), status=target_status(r["value"], cfg.get("target")))
+                 target=cfg.get("target", ""),
+                 status=target_status(r["value"], cfg.get("target"), r["n"], r["ci"], S.setting("min_n", 10)))
         out.append(r)
     return out
 
@@ -664,7 +679,7 @@ def slot_status(S):
     latest = {}
     for e in of(S.entries, "slot_check"):
         s = e["body"]["slot"]
-        if s not in latest or e["ts"] > latest[s]["ts"]:
+        if s not in latest or parse_ts(e["ts"]) > parse_ts(latest[s]["ts"]):
             latest[s] = e
     rows = []
     for name, b in S.profile.get("slots", {}).items():
@@ -700,8 +715,9 @@ def render_markdown(S, metrics, title):
     if rows:
         lines += ["", "## Slots", "", "| slot | rung | binding | last check |", "|---|---|---|---|"]
         lines += [f"| {a} | {b} | {c} | {d} |" for a, b, c, d in rows]
-    if S.bad_lines or len(S.raw) != len(S.entries):
-        lines += ["", f"_{len(S.raw) - len(S.entries)} ledger entries excluded (superseded or invalid); "
+    excluded = len(S.raw) - len(S.entries) + len(S.bad_lines)
+    if excluded:
+        lines += ["", f"_{excluded} ledger entries excluded (superseded, invalid or unreadable); "
                       f"run `poc.py validate`._"]
     return "\n".join(lines) + "\n"
 
@@ -919,7 +935,7 @@ def today_tasks(S, today):
         path = find_dayplan(sk)
         if not path:
             continue
-        with open(path) as f:
+        with open(path, encoding="utf-8") as f:
             plan = json.load(f)
         for t in plan.get("tasks", []):
             if t.get("playbooks") and not set(t["playbooks"]) & set(S.playbooks()):
@@ -946,23 +962,35 @@ def cmd_kpis(S, a):
         print(f"{kid:24} {name}  [measured by {by}, effort {effort}]" + (f"  {doc}" if doc else ""))
 
 
+def arg_text(s):
+    """Undo the surrogate escapes a non-UTF-8 locale puts on UTF-8 command-line bytes."""
+    if s is None:
+        return s
+    try:
+        return s.encode("utf-8", "surrogateescape").decode("utf-8")
+    except UnicodeError:
+        return s
+
+
 def cmd_append(S, a):
     try:
-        body = json.loads(a.body)
+        body = json.loads(arg_text(a.body))
     except json.JSONDecodeError as ex:
         sys.exit(f"--body is not JSON: {ex}")
     e = {"id": str(uuid.uuid4()), "ts": a.ts or iso(now_utc()), "playbook": a.playbook, "kind": a.kind,
-         "case": a.case, "query_ids": a.query_id or [], "by": a.by, "body": body}
+         "case": arg_text(a.case), "query_ids": a.query_id or [], "by": arg_text(a.by), "body": body}
     if a.supersedes:
         e["supersedes"] = a.supersedes
     if a.kind == "stage_approval" and not a.human_approved:
         sys.exit("stage_approval records a person's approval. Re-run with --human-approved only after the "
                  "named approver has approved this step in the Terrace dashboard.")
     errs = validate_entry(e)
+    if a.supersedes and a.supersedes not in {x.get("id") for x in S.raw}:
+        errs.append(f"--supersedes {a.supersedes}: no ledger entry has that id")
     if errs:
         sys.exit("not appended:\n  " + "\n  ".join(errs))
     os.makedirs(S.dir, exist_ok=True)
-    with open(S.ledger_path, "a") as f:
+    with open(S.ledger_path, "a", encoding="utf-8") as f:
         f.write(json.dumps(e, separators=(",", ":")) + "\n")
     print(e["id"])
 
@@ -984,6 +1012,9 @@ def cmd_validate(S, a):
         for c in S.profile.get("kpis", []):
             if c.get("id") not in KPI_BY_ID:
                 problems.append(f"profile: unknown KPI id {c.get('id')} (see `poc.py kpis`)")
+            if c.get("target") and not parse_target(c["target"]):
+                problems.append(f"profile: KPI {c.get('id')} target {c['target']!r} must be an operator and a "
+                                f"number, such as '>=70' or '<=2'")
         for name, b in S.profile.get("slots", {}).items():
             if name not in SLOTS:
                 problems.append(f"profile: unknown slot {name}")
@@ -994,9 +1025,12 @@ def cmd_validate(S, a):
             problems.append(f"profile: slot {s} is needed by this POC but not in profile.slots (run terrace-discover)")
     for n, err in S.bad_lines:
         problems.append(f"ledger line {n}: not JSON ({err})")
+    ids = {e.get("id") for e in S.raw}
     for e in S.raw:
         for err in validate_entry(e):
             problems.append(f"ledger {e.get('id', '?')[:8]}: {err}")
+        if e.get("supersedes") and e["supersedes"] not in ids:
+            problems.append(f"ledger {e.get('id', '?')[:8]}: supersedes {e['supersedes']}, which is not in the ledger")
     if problems:
         print("\n".join(problems))
         sys.exit(1)
@@ -1013,7 +1047,7 @@ def cmd_view(S, a):
 
 def cmd_dashboard(S, a):
     out = a.out or os.path.join(S.dir, "dashboard.html")
-    with open(out, "w") as f:
+    with open(out, "w", encoding="utf-8") as f:
         f.write(render_dashboard(S, compute(S)))
     print(out)
 
@@ -1031,7 +1065,7 @@ def cmd_snapshot(S, a):
     d = os.path.join(S.dir, "snapshots")
     os.makedirs(d, exist_ok=True)
     out = os.path.join(d, f"week-{week}.md")
-    with open(out, "w") as f:
+    with open(out, "w", encoding="utf-8") as f:
         f.write(md)
     print(out)
 

@@ -13,7 +13,9 @@ the same results as JSON when you need to reason over them.
 - Rates always show their denominator ("41 of 52 (79%)"), and sample-based rates show a 95%
   interval. Keep both when you quote a number. A rate quoted without its denominator is
   misleading for a small sample.
-- `pending` means there is no data yet. `n/a` means the KPI has no numeric target.
+- `pending` means there is no data yet. `n/a` means the KPI has no numeric target. `too few`
+  means fewer than `settings.min_n` cases (default 10), or a 95% interval that still spans the
+  target: say the result is not settled yet, never that it is on track.
 - A footnote about excluded entries means `poc.py validate` has something to fix.
 
 For charts, use `poc-ledger-dashboard`.

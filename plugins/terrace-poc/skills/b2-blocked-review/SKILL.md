@@ -51,8 +51,7 @@ Each day:
 1. Read the `enforcement_point` logs for the day and collect the distinct source IPs.
 2. Ask which of them the POC feed lists: `pull_feed` with `config_id` and `ips` (up to 1,000 per
    call; batch larger days). `entries` are the matches, `not_in_feed` the rest. Never pull the
-   whole feed into context. If `pull_feed` rejects `ips` (an older server), use the copy of the feed
-   the enforcement point already pulls.
+   whole feed into context.
 3. For each matched source, append an `advisory_flag` with `{source_ip, requests,
    existing_controls_flagged, confidence_point}`. `existing_controls_flagged` is true when the
    customer's current rules already blocked or flagged it.
@@ -74,8 +73,8 @@ detection look like a false positive.
    - `ip_history` for which destinations and ports it hit;
    - `ip_campaigns` and `campaign_detail` for whether it is part of an operation;
    - `tag_detail` for unfamiliar tags.
-   `pcap_query` gives the raw requests but spends the account's capture allowance. Ask before
-   using it.
+   `pcap_query` gives the raw requests, always with a `limit`. Terrace allows 20 queries an hour
+   and 5 running at once per account, so ask before using it.
 3. Decide `malicious`, `legitimate` or `unclear`, with one line of reasoning. Append a
    `sample_review` with `{item_ref, source_ip, traffic_ts, verdict, confidence_point}`, plus
    `--query-id` for the lookups.

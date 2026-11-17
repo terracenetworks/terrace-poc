@@ -19,12 +19,14 @@ in week 1.
    emulated product say which behaviour and which CVE they describe. `profile.scope.products[].tags`
    lists the tags Terrace has already mapped. Start there.
 2. `explore_sources` with `tag` and `window: "30d"` gives the counts and the 25 most recent
-   sources per page. Use `lookup_ip` and `ip_campaigns` on a sample to see who they are. Use
-   `tag_ips` only when the full list is needed, and write it to a file: one page is 1,000 sources.
+   sources per page. A page is about 40 KB, so take counts from `total_count` and the facets and
+   read one page, not several. Use `lookup_ip` and `ip_campaigns` on a sample to see who they are. Use
+   `tag_ips` only when the full list is needed, and write it to a file: pages are 100 sources by
+   default, up to 1,000 with `limit`; `sort: "last_seen"` puts the most recently active first.
 3. For payloads, use `pcap_query` with a filter such as `"tag:<tag>"`, a window of at most 30 days
    and **always a `limit`** (20 is plenty). With no limit it returns up to 100,000 events of
-   several KB each. It spends the account's capture allowance, so batch the questions and confirm
-   before running more than the profile's `settings.pcap_budget`. Leave the Terrace sensor
+   about 3 KB each. Terrace allows 20 queries an hour and 5 running at once per account, so batch
+   the questions and confirm before running more than the profile's `settings.pcap_budget`. Leave the Terrace sensor
    addresses (`flow.LocalIP`) out of anything you route to the customer's tickets.
 
 Append an `attack_observation` (`{source_ip, product, version, asn, campaign_id}`) for the sources
@@ -42,7 +44,9 @@ When `source_code` is bound:
 3. For a behaviour that is new to them, create an item in `vuln_workflow` with the payload
    excerpt, the code location, the campaigns and sources using it, first seen, and the Terrace
    query IDs. Append a `behaviour_routed` with `{behaviour_id, description, product,
-   previously_known, first_seen_ts, routed_to}`.
+   previously_known, first_seen_ts, routed_to}`. Take `first_seen_ts` from the earliest
+   `lookup_ip` first seen among the behaviour's sources, never from a `pull_feed` entry: the feed
+   floors `first_seen` at its window start, which would shrink B3's lead.
 
 Without `source_code`, route the behaviour with the payload and the endpoint, and let the engineer
 locate it.
