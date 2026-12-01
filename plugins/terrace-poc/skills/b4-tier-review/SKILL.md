@@ -8,6 +8,12 @@ description: Terrace POC playbooks B4A (compromised endpoint detection) and B4B 
 Terrace matches what its sensors see against the customer's IP ranges (`profile.scope.ip_ranges`,
 `profile.scope.asns`) and alerts per IP, with a severity tier and the campaign behind it.
 
+**Severity and frequency are separate.** The tier says how bad the worst single sighting was:
+`high` (completed connection, plus exploitation, taking orders from an attacker or causing damage),
+`medium` (completed connection, plus other malicious or suspicious behaviour) or `low` (anything
+else). How often Terrace saw the IP never changes its tier; it is reported next to it as sightings,
+distinct days and distinct sensors. An IP keeps the highest tier it reaches during the POC.
+
 - **B4A asks:** which severity tier gives the team the accuracy it needs, and how much earlier does
   it see compromised devices?
 - **B4B asks:** does Terrace warn the team before their network lands on other blocklists?
@@ -23,11 +29,36 @@ are recorded with `from_history: true`. After that:
 1. Read new Terrace alerts from `alert_destination`. Do not use `list_alerts` for this: it returns
    the account's whole alert history with no filter, and its alerts carry no tier (measured
    2026-11-09).
-2. Append one `flag` per alert: `{ip, tier, alert_ts, from_history, network, asn, campaign_id}`.
+2. Append one `flag` per alert: `{ip, tier, alert_ts, from_history, sightings, days, sensors,
+   tier_sighting, network, asn, campaign_id}`. `tier` is `high`, `medium` or `low`;
+   `tier_sighting` is one line on the sighting that set it (time and behaviour). Take the frequency
+   counts from the alert. If the alert lacks them, use `lookup_ip`: its event count for
+   `sightings`, the number of days in its daily timeline for `days`, and its destination count for
+   `sensors`. Say in a `note` which source you used. A flag without the counts never matches a
+   filter that sets a frequency minimum.
+
+## Filters: severity and frequency together
+
+The team chooses which alerts to act on by tier and frequency together, for example "High, any
+frequency" or "Medium on 3 or more days". Set the filters with them during setup and whenever they
+change their thresholds, in `settings.b4_filters`:
+
+```json
+"b4_filters": [{"name": "High, any frequency", "tiers": ["high"]},
+               {"name": "Medium on 3 or more days", "tiers": ["medium"], "min_days": 3}]
+```
+
+`tiers` lists the tiers included; `min_sightings`, `min_days` and `min_sensors` are optional
+minimums. `poc.py validate` checks them. To list the IPs a filter selects, run `poc.py flags
+--filter "<name>"`, or ad hoc with `--tier` (repeatable) and `--min-days` and so on. The
+`b4.flagged` and `b4.tier_precision` KPIs report each filter alongside each tier, so the readout
+can answer which filter gives the team the accuracy it needs.
 
 ## Weekly per-tier review
 
-Take `settings.sample_size.b4_per_tier` flags (default 20) from each tier, spread across the week.
+Take `settings.sample_size.b4_per_tier` flags (default 20) from each tier, spread across the week
+and across frequency: include IPs seen once as well as IPs seen on several days, so each filter's
+accuracy has cases behind it.
 For each one:
 
 1. **Terrace evidence:**

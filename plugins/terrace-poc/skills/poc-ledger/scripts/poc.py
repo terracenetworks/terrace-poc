@@ -45,6 +45,8 @@ SLOTS = {
 }
 RUNGS = ("native", "file", "manual", "unbound")
 B2_STAGES = ["advisory", "low_weight", "raised_weight"]
+B4_TIERS = ["high", "medium", "low"]  # most severe first
+B4_FREQ = ("sightings", "days", "sensors")
 
 # --- ledger kinds -----------------------------------------------------------------------------
 # Field spec: "name" str, "name:bool", "name:int", "name:num", "name:ts", "name:a|b|c".
@@ -102,10 +104,12 @@ KINDS = {
     "public_report": (["b3"], ["behaviour_id", "public_ts:ts", "ref"],
                       "First public report or CVE covering a routed behaviour."),
     # b4a / b4b
-    "flag": (["b4a", "b4b"], ["ip", "tier", "alert_ts:ts", "from_history:bool", "network?", "asn?",
-                              "campaign_id?"],
-             "Terrace flagged an IP in the customer's ranges."),
-    "tier_verdict": (["b4a", "b4b"], ["ip", "tier", "verdict:confirmed|false_positive|unclear"],
+    "flag": (["b4a", "b4b"], ["ip", "tier:high|medium|low", "alert_ts:ts", "from_history:bool",
+                              "sightings:int?", "days:int?", "sensors:int?", "tier_sighting?", "network?",
+                              "asn?", "campaign_id?"],
+             "Terrace flagged an IP in the customer's ranges. sightings, days and sensors are how often "
+             "Terrace has seen it; tier_sighting is the sighting that set the tier."),
+    "tier_verdict": (["b4a", "b4b"], ["ip", "tier:high|medium|low", "verdict:confirmed|false_positive|unclear"],
                      "Customer review of one sampled flag."),
     "miss": (["b4a", "b4b"], ["ip", "found_by"],
              "A compromised/listed in-scope IP the customer knows of that Terrace never flagged."),
@@ -483,19 +487,66 @@ def m_b3_lead_public(E, S):
                   len(xs), unit="days", points={"strip": [round(x, 1) for x in xs]}, cases=[e["id"] for e in pr])
 
 
+def b4_ips(E, playbooks=None):
+    """Per flagged IP: the highest tier it reached and the largest frequency counts reported."""
+    out = {}
+    for e in of(E, "flag", playbooks):
+        b = e["body"]
+        s = out.setdefault(b["ip"], {"tier": "low", "flags": [], **{k: None for k in B4_FREQ}})
+        s["flags"].append(e["id"])
+        if B4_TIERS.index(b["tier"]) < B4_TIERS.index(s["tier"]):
+            s["tier"] = b["tier"]
+        for k in B4_FREQ:
+            if b.get(k) is not None:
+                s[k] = max(s[k] or 0, b[k])
+    return out
+
+
+def b4_filters(S):
+    return S.setting("b4_filters", [])
+
+
+def b4_filter_problems(filters):
+    if not isinstance(filters, list):
+        return ["settings.b4_filters must be a list"]
+    problems = []
+    for i, f in enumerate(filters):
+        where = f"settings.b4_filters[{i}]"
+        if not isinstance(f, dict) or not f.get("name"):
+            problems.append(f"{where} needs a name")
+            continue
+        if not f.get("tiers") or not set(f["tiers"]) <= set(B4_TIERS):
+            problems.append(f"{where} tiers must be a non-empty list of {B4_TIERS}")
+        for k in B4_FREQ:
+            v = f.get("min_" + k)
+            if v is not None and (not isinstance(v, int) or isinstance(v, bool) or v < 1):
+                problems.append(f"{where} min_{k} must be a positive integer")
+    return problems
+
+
+def b4_matches(state, f):
+    """An IP matches when its highest tier is listed and each frequency minimum is met.
+    An IP with no reported count for a frequency the filter constrains does not match."""
+    if state["tier"] not in f["tiers"]:
+        return False
+    return all(f.get("min_" + k) is None or (state[k] or 0) >= f["min_" + k] for k in B4_FREQ)
+
+
 def m_b4_flagged(E, S):
     t = terrace_value(E, "b4.flagged")
     if t:
         return t
     fl = of(E, "flag")
-    ips = {e["body"]["ip"] for e in fl}
-    tiers = {}
-    for e in fl:
-        tiers.setdefault(str(e["body"]["tier"]), set()).add(e["body"]["ip"])
+    ips = b4_ips(E)
     hist = {e["body"]["ip"] for e in fl if e["body"]["from_history"]}
-    return result(len(ips), f"{len(ips)} IPs ({len(hist)} from the history check)", unit="IPs",
-                  breakdown={f"tier {t}": len(v) for t, v in sorted(tiers.items())},
-                  cases=[e["id"] for e in fl])
+    breakdown = {f"{t}": sum(1 for s in ips.values() if s["tier"] == t) for t in B4_TIERS}
+    for f in b4_filters(S):
+        breakdown[f"filter: {f['name']}"] = sum(1 for s in ips.values() if b4_matches(s, f))
+    no_freq = sum(1 for s in ips.values() if any(s[k] is None for k in B4_FREQ))
+    return result(len(ips), f"{len(ips)} IPs ({len(hist)} from the history check), each at its highest tier",
+                  unit="IPs", breakdown=breakdown, cases=[e["id"] for e in fl],
+                  note=(f"{no_freq} IPs are missing a sightings, days or sensors count, so frequency "
+                        f"filters cannot match them" if no_freq else None))
 
 
 def m_b4_campaigns(E, S):
@@ -509,15 +560,18 @@ def m_b4_campaigns(E, S):
 def m_b4_precision(E, S):
     tv = [e for e in of(E, "tier_verdict") if e["body"]["verdict"] != "unclear"]
     k = sum(1 for e in tv if e["body"]["verdict"] == "confirmed")
-    tiers = {}
-    for e in tv:
-        a = tiers.setdefault(str(e["body"]["tier"]), [0, 0])
-        a[1] += 1
-        a[0] += e["body"]["verdict"] == "confirmed"
+    groups = {}
+    for t in B4_TIERS:
+        xs = [e for e in tv if e["body"]["tier"] == t]
+        groups[t] = [sum(e["body"]["verdict"] == "confirmed" for e in xs), len(xs)]
+    ips = b4_ips(E)
+    for f in b4_filters(S):
+        xs = [e for e in tv if e["body"]["ip"] in ips and b4_matches(ips[e["body"]["ip"]], f)]
+        groups[f"filter: {f['name']}"] = [sum(e["body"]["verdict"] == "confirmed" for e in xs), len(xs)]
     return result(pct(k, len(tv)), rate_display(k, len(tv)), len(tv), wilson(k, len(tv)), unit="%",
-                  breakdown={f"tier {t}": rate_display(a[0], a[1]) for t, a in sorted(tiers.items())},
-                  points={"intervals": {f"tier {t}": (pct(a[0], a[1]), wilson(a[0], a[1]), a[1])
-                                        for t, a in sorted(tiers.items())}},
+                  breakdown={g: rate_display(a[0], a[1]) for g, a in groups.items() if a[1]},
+                  points={"intervals": {g: (pct(a[0], a[1]), wilson(a[0], a[1]), a[1])
+                                        for g, a in groups.items() if a[1]}},
                   cases=[e["id"] for e in tv])
 
 
@@ -1023,6 +1077,7 @@ def cmd_validate(S, a):
         need = {s for s, pbs in SLOTS.items() if set(pbs) & set(S.playbooks())}
         for s in sorted(need - set(S.profile.get("slots", {}))):
             problems.append(f"profile: slot {s} is needed by this POC but not in profile.slots (run terrace-discover)")
+        problems += [f"profile: {p}" for p in b4_filter_problems(b4_filters(S))]
     for n, err in S.bad_lines:
         problems.append(f"ledger line {n}: not JSON ({err})")
     ids = {e.get("id") for e in S.raw}
@@ -1092,6 +1147,31 @@ def cmd_today(S, a):
             print(f"  records: {', '.join(t['records'])}")
 
 
+def cmd_flags(S, a):
+    if a.filter:
+        named = {f["name"]: f for f in b4_filters(S)}
+        if a.filter not in named:
+            sys.exit(f"no filter named {a.filter!r} in settings.b4_filters (have: {sorted(named) or 'none'})")
+        f = named[a.filter]
+    else:
+        f = {"name": "ad hoc", "tiers": a.tier or B4_TIERS,
+             **{"min_" + k: getattr(a, "min_" + k) for k in B4_FREQ}}
+    problems = b4_filter_problems([f])
+    if problems:
+        sys.exit("\n".join(problems))
+    ips = b4_ips(S.entries)
+    rows = sorted((ip, s) for ip, s in ips.items() if b4_matches(s, f))
+    rows.sort(key=lambda r: B4_TIERS.index(r[1]["tier"]))
+    if a.json:
+        print(json.dumps([{"ip": ip, **s} for ip, s in rows], indent=2))
+        return
+    fmt = lambda v: "—" if v is None else str(v)
+    print(f"{len(rows)} of {len(ips)} flagged IPs match {f['name']!r}")
+    for ip, s in rows:
+        print(f"{ip:40} {s['tier']:7} sightings {fmt(s['sightings']):>6}  days {fmt(s['days']):>4}  "
+              f"sensors {fmt(s['sensors']):>4}")
+
+
 def cmd_slots(S, a):
     for name, rung, binding, chk in slot_status(S):
         print(f"{name:22} {rung:8} {chk:18} {binding}")
@@ -1129,6 +1209,12 @@ def main():
     p = sp.add_parser("today", help="today's tasks from the day plans")
     p.add_argument("--date", help="pretend today is this date (YYYY-MM-DD)")
     sp.add_parser("slots", help="slot bindings, rungs and last checks")
+    p = sp.add_parser("flags", help="B4 flagged IPs matching a severity and frequency filter")
+    p.add_argument("--filter", help="name of a filter in settings.b4_filters")
+    p.add_argument("--tier", action="append", choices=B4_TIERS, help="tier to include (repeatable; default all)")
+    for k in B4_FREQ:
+        p.add_argument("--min-" + k, type=int, dest="min_" + k)
+    p.add_argument("--json", action="store_true")
     a = ap.parse_args()
     S = State(a.dir)
     globals()["cmd_" + a.cmd](S, a)
