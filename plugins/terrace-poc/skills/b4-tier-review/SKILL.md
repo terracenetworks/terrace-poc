@@ -23,19 +23,22 @@ the profile. Most are shared.
 
 ## Record every flag
 
-Terrace runs a check of recent history on the ranges before the run. Those flags arrive first and
-are recorded with `from_history: true`. After that:
+Terrace alerts only on ranges its staff have verified as the customer's. Before the run it checks
+recent history on them; those alerts arrive first and carry `from_history: true`. After that:
 
-1. Read new Terrace alerts from `alert_destination`. Do not use `list_alerts` for this: it returns
-   the account's whole alert history with no filter, and its alerts carry no tier (measured
-   2026-11-09).
-2. Append one `flag` per alert: `{ip, tier, alert_ts, from_history, sightings, days, sensors,
-   tier_sighting, network, asn, campaign_id}`. `tier` is `high`, `medium` or `low`;
-   `tier_sighting` is one line on the sighting that set it (time and behaviour). Take the frequency
-   counts from the alert. If the alert lacks them, use `lookup_ip`: its event count for
-   `sightings`, the number of days in its daily timeline for `days`, and its destination count for
-   `sensors`. Say in a `note` which source you used. A flag without the counts never matches a
-   filter that sets a frequency minimum.
+1. Read new Terrace network alerts. Use `alert_destination` if it is the Terrace webhook (each
+   delivery is `{"alerts": [...]}`, one `{event, alert_id, alert}` per alert, `event` being `new` or
+   `escalated`), or call `list_alerts` with `resource_type: "network"` (newest first; page with
+   `limit`). In `list_alerts` the fields below are in each alert's `network` object.
+2. Append one `flag` per alert, and a new one when an alert is `escalated` to a higher tier:
+   `{ip, tier, alert_ts, from_history, sightings, days, sensors, tier_sighting, network, asn,
+   campaign_id}`. Copy `ip`, `tier`, `from_history`, `sightings`, `days`, `sensors`, `network` and
+   `asn` from the alert; `alert_ts` is its `first_seen`; `campaign_id` is the first of its
+   `campaign_ids`, if any; `tier_sighting` is one line from its `tier_sighting` (time, `tag` and
+   whether the connection was verified). Pass the `list_alerts` `query_id` with `--query-id`.
+
+The frequency counts cover the trailing `window_days` (30). They are a snapshot when you copy them;
+the alert's own counts move on as Terrace keeps seeing the IP.
 
 ## Filters: severity and frequency together
 

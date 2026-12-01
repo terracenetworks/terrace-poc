@@ -48,7 +48,7 @@ for that alert.
    Campaign: <name/id, size, active since, what it targets>
    What this means for this alert: <one or two sentences>
    Proposed action: <block / escalate / close>, because <evidence>
-   Terrace query IDs: <ids, when responses carry them>
+   Terrace query IDs: <ids>
    Was this Terrace evidence useful?  [useful] [not useful]
    ```
 
@@ -59,10 +59,16 @@ Never apply a block yourself. Proposals go through the customer's approval flow.
 
 ## Ratings
 
-The usefulness rating is one click for the analyst. Once `rate_evidence` exists (planned), the
-click calls it with the `query_id` and Terrace counts it automatically. Until then, when an analyst
-answers, append a `rating` with `{useful, alert_id}` and `--by "<analyst>"`. Do not rate your own
-evidence.
+The usefulness rating is one click for the analyst. When an analyst answers:
+
+1. Call the Terrace `feedback` tool with the evidence's `query_ids`, `rating` `useful` or
+   `not_useful` (or `wrong` if the analyst says the evidence was incorrect, not just unhelpful),
+   the alert id as `case_ref`, and the analyst's words, if any, as `comment`. Terrace counts it
+   for the usefulness KPI.
+2. Append a `rating` with `{useful, alert_id}`, the same `--query-id`s and `--by "<analyst>"`.
+
+Do not rate your own evidence. If the analyst says more than a rating (a missing fact, a wrong
+ASN), send that too: it is the feedback Terrace tunes on.
 
 ## Daily: decisions and blocks
 

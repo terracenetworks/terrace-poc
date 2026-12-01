@@ -23,25 +23,26 @@ From the result, confirm the scopes this POC needs:
 | playbook | scope | used for |
 |---|---|---|
 | all | `mcp:read` | IP lookups, campaigns, tags |
-| B2, B4A, B4B | `mcp:feeds` | the POC's feed and the alerts on the customer's ranges |
+| all | `mcp:feeds` | the POC profile and Terrace's KPIs; for B2, B4A and B4B also the POC's feed and the alerts on the customer's ranges |
 | B2, B3 (optional) | `mcp:pcap` | raw traffic for reviews; each query spends the account's allowance |
 
 A missing scope means the user approved too little at sign-in. Ask them to reconnect the Terrace
-server and approve it. Do not continue without `mcp:read`.
+server and approve it. Do not continue without `mcp:read` and `mcp:feeds`.
 
 ## 2. Get the profile
 
 The profile describes the POC: playbooks, scope, dates, people, chosen KPIs and the B2 stage.
 Terrace wrote it from the signed POC agreement.
 
-- If the `poc_profile` tool exists (planned), call it and write the result to
-  `terrace-poc/profile.json`.
-- Until then, Terrace sends `profile.json` to the technical owner together with the setup link.
-  Ask the user for it and save it as `terrace-poc/profile.json`.
+Call the `poc_profile` tool. Its `profile` object is Terrace's half of the profile. Write it to
+`terrace-poc/profile.json`: if the file already exists, replace every top-level key the tool
+returned and keep `slots`, which only this agent fills in (through `terrace-discover`). If the tool
+says the account has no POC profile, stop and tell the user to ask their Terrace contact: the
+profile is set up before the setup prompt goes out.
 
 Never invent profile values. If something is missing, ask Terrace through the user. Do not edit
-`poc`, `playbooks`, `kpis` or `stage` yourself: those come from Terrace. You fill in `slots`
-(through `terrace-discover`).
+`poc`, `playbooks`, `scope`, `kpis`, `settings` or `stage` yourself: they come from Terrace, and
+the next `poc_profile` call overwrites them.
 
 Then run `poc.py validate`. Missing slots are expected at this point. Any other error goes back to
 Terrace.
@@ -62,13 +63,14 @@ Terrace.
    poc.py append --playbook <primary> --kind note --body '{"text":"connect: <what was checked and the result>"}'
    ```
 
-If a response carries a `query_id` (planned), pass it with `--query-id`.
+Every Terrace tool result carries a short `query_id` (such as `q_7k3m9x2p`). Pass each one behind
+an entry with `--query-id`.
 
-## 4. Check the pack version (planned)
+## 4. Record the pack version
 
-If the `pack_version` tool exists, compare its version with the `VERSION` file in this skills
-directory. If they differ, tell the user to re-run the setup prompt from the same link. That only
-replaces the skills, never `terrace-poc/`.
+Read the `VERSION` file at the root of the plugin or repository these skills came from (one level
+above the skills directory; for a clone, `~/.terrace-poc/VERSION`) and add it to the connect note.
+`poc-today` checks for updates from then on.
 
 ## 5. Discover, then report
 

@@ -21,8 +21,8 @@ outside you, and you must not work around it:
 
 - **Never** change a weight, rule, threshold or list at the enforcement point. You may write out
   the proposed change for a person to apply.
-- **Never** edit `profile.stage`. It comes from Terrace (`poc_profile`, planned) and changes only
-  after the approval.
+- **Never** edit `profile.stage`. It comes from Terrace (`poc_profile`) and changes only after the
+  approval.
 - **Never** append `stage_approval` until the approver has approved. Confirm it from the updated
   `poc_profile`, or from the approver directly. Then record it with
   `--human-approved --by "<approver>"`.

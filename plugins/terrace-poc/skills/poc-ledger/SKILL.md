@@ -29,15 +29,15 @@ the reasons and nothing is written. Fix the input and append again.
   A verdict you reached yourself is recorded with `--by agent` and says so. If you do not know a
   value, do not append.
 - **Use the customer's case reference** (`--case`), so the readout can point at their own record.
-- **Pass every Terrace `query_id`** behind the entry (`--query-id`, repeatable) once responses carry
-  one (planned). That is how feedback is tied to the exact query and answer.
+- **Pass every Terrace `query_id`** behind the entry (`--query-id`, repeatable). Every Terrace tool
+  result carries one. That is how feedback is tied to the exact query and answer.
 - **Never change history.** To correct an entry, append a new one with `--supersedes <old id>`.
   The old one drops out of every metric but stays in the file.
 - **`stage_approval` records a person's decision.** Append it only after the approver named in the
   profile has approved the step in the Terrace dashboard. The script refuses it without
   `--human-approved`, and you must not pass that flag on your own judgement.
-- `terrace_kpi` entries copy numbers Terrace reports (from `poc_kpis`, planned, or the weekly
-  snapshot email). Use `--by terrace`.
+- `terrace_kpi` entries copy numbers Terrace reports through the `poc_kpis` tool (see
+  `poc-snapshot`). Use `--by terrace`.
 
 ## Checking
 

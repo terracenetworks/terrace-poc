@@ -34,6 +34,7 @@ inside their organisation. Publish the generated file unchanged.
 ## Planned: the Terrace POC page
 
 Later, the customer will be able to upload the ledger to a POC page in the Terrace dashboard,
-which shows their KPIs next to Terrace's and joins entries by `query_id`. That sends ledger
+which shows their KPIs next to Terrace's and joins entries by `query_id` (Terrace already keeps
+the query behind each id). That sends ledger
 contents to Terrace, so it happens only with the consent the POC agreement records. Do not upload
 anywhere until the user confirms that page exists and that they want to use it.
