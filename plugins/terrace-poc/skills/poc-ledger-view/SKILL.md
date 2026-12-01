@@ -17,5 +17,7 @@ the same results as JSON when you need to reason over them.
   means fewer than `settings.min_n` cases (default 10), or a 95% interval that still spans the
   target: say the result is not settled yet, never that it is on track.
 - A footnote about excluded entries means `poc.py validate` has something to fix.
+- To see every entry behind one KPI (the dashboard shows the latest 50), run
+  `poc.py view --cases <kpi id>`; add `--json` to reason over them.
 
 For charts, use `poc-ledger-dashboard`.

@@ -59,7 +59,7 @@ KINDS = {
     "note": (["core", "b1", "b2", "b3", "b4a", "b4b"], ["text"], "Free-text note for the check-in."),
     "terrace_kpi": (["b1", "b2", "b3", "b4a", "b4b"],
                     ["kpi", "value:num", "period_start:ts?", "period_end:ts?", "source?"],
-                    "A Terrace-measured KPI value, from poc_kpis (planned) or the weekly snapshot."),
+                    "A Terrace-measured KPI value, from the poc_kpis tool."),
     # b1
     "evidence": (["b1"], ["alert_id", "alert_type", "source_ip", "seen:bool"],
                  "Terrace evidence pulled for one alert; seen=false when Terrace has no record."),
@@ -302,13 +302,22 @@ def terrace_value(entries, kpi_id):
                   cases=[last["id"]])
 
 
+def beside_terrace(r, E, kpi_id):
+    """Add Terrace's latest reported value to a ledger-computed result, as a cross-check."""
+    t = terrace_value(E, kpi_id)
+    if t:
+        r["breakdown"]["reported by Terrace"] = f"{t['value']:g}"
+        r["cases"] = r["cases"] + t["cases"]
+    return r
+
+
 def m_useful_rate(E, S):
     r = of(E, "rating")
     k = sum(1 for e in r if e["body"]["useful"])
     ev = len(of(E, "evidence"))
-    return result(pct(k, len(r)), rate_display(k, len(r)), len(r), wilson(k, len(r)), unit="%",
-                  breakdown={"rating coverage": rate_display(len(r), ev, ci=False)},
-                  cases=[e["id"] for e in r])
+    return beside_terrace(result(pct(k, len(r)), rate_display(k, len(r)), len(r), wilson(k, len(r)), unit="%",
+                                 breakdown={"rating coverage": rate_display(len(r), ev, ci=False)},
+                                 cases=[e["id"] for e in r]), E, "b1.useful_rate")
 
 
 def m_evidence_coverage(E, S):
@@ -377,7 +386,7 @@ def m_newly_detected(E, S):
 
 def m_newly_blockable(E, S):
     return terrace_value(E, "b2.newly_blockable") or result(
-        None, "reported by Terrace in the weekly snapshot (poc_kpis, planned)")
+        None, "not measured yet: needs the traffic sample over time")
 
 
 def m_false_blocks(E, S):
@@ -533,28 +542,28 @@ def b4_matches(state, f):
 
 
 def m_b4_flagged(E, S):
-    t = terrace_value(E, "b4.flagged")
-    if t:
-        return t
     fl = of(E, "flag")
+    if not fl:
+        return terrace_value(E, "b4.flagged") or result(0, "no flags yet", unit="IPs")
     ips = b4_ips(E)
     hist = {e["body"]["ip"] for e in fl if e["body"]["from_history"]}
     breakdown = {f"{t}": sum(1 for s in ips.values() if s["tier"] == t) for t in B4_TIERS}
     for f in b4_filters(S):
         breakdown[f"filter: {f['name']}"] = sum(1 for s in ips.values() if b4_matches(s, f))
     no_freq = sum(1 for s in ips.values() if any(s[k] is None for k in B4_FREQ))
-    return result(len(ips), f"{len(ips)} IPs ({len(hist)} from the history check), each at its highest tier",
-                  unit="IPs", breakdown=breakdown, cases=[e["id"] for e in fl],
-                  note=(f"{no_freq} IPs are missing a sightings, days or sensors count, so frequency "
-                        f"filters cannot match them" if no_freq else None))
+    return beside_terrace(result(
+        len(ips), f"{len(ips)} IPs ({len(hist)} from the history check), each at its highest tier",
+        unit="IPs", breakdown=breakdown, cases=[e["id"] for e in fl],
+        note=(f"{no_freq} IPs are missing a sightings, days or sensors count, so frequency "
+              f"filters cannot match them" if no_freq else None)), E, "b4.flagged")
 
 
 def m_b4_campaigns(E, S):
-    t = terrace_value(E, "b4.campaigns")
-    if t:
-        return t
-    c = {e["body"].get("campaign_id") for e in of(E, "flag") if e["body"].get("campaign_id")}
-    return result(len(c), f"{len(c)} distinct campaigns", unit="campaigns")
+    fl = of(E, "flag")
+    if not fl:
+        return terrace_value(E, "b4.campaigns") or result(0, "no flags yet", unit="campaigns")
+    c = {e["body"].get("campaign_id") for e in fl if e["body"].get("campaign_id")}
+    return beside_terrace(result(len(c), f"{len(c)} distinct campaigns", unit="campaigns"), E, "b4.campaigns")
 
 
 def m_b4_precision(E, S):
@@ -709,15 +718,19 @@ def compute(S, until=None):
     start = S.run_start()
     weeks = list(range(1, 6))
     out = []
+    buckets = []
+    if start:
+        ts = [parse_ts(e["ts"]) for e in E]  # parsed once, not per KPI per week
+        for w in weeks:
+            lo, hi = start + dt.timedelta(days=7 * (w - 1)), start + dt.timedelta(days=7 * w)
+            if until and lo >= until:
+                break
+            buckets.append([e for e, t in zip(E, ts) if lo <= t < hi])
     for cfg, (kid, pbs, name, by, effort, fn) in selected_kpis(S):
         r = fn(E, S)
         weekly = []
         if start and r["unit"] != "stage":  # stage falls back to the profile's current stage, not a weekly value
-            for w in weeks:
-                lo, hi = start + dt.timedelta(days=7 * (w - 1)), start + dt.timedelta(days=7 * w)
-                if until and lo >= until:
-                    break
-                sub = [e for e in E if lo <= parse_ts(e["ts"]) < hi]
+            for sub in buckets:
                 weekly.append(fn(sub, S)["value"] if sub else None)
         r.update(id=kid, name=name, measured_by=by, effort=effort, playbooks=pbs, weekly=weekly,
                  required=bool(cfg.get("required")), baseline=cfg.get("baseline", "not set"),
@@ -778,6 +791,7 @@ def render_markdown(S, metrics, title):
 
 # --- dashboard --------------------------------------------------------------------------------
 
+CASE_ROWS_MAX = 50  # dashboard rows per KPI; `view --cases` lists all
 CSS = """
 :root{--bg:#f6f7f9;--card:#fff;--ink:#14181f;--muted:#5b6472;--line:#dde1e7;--accent:#c46a10;
 --accent2:#33507a;--good:#2f7d4f;--bad:#b23b3b;--warn:#8a6d1a}
@@ -934,14 +948,18 @@ def render_dashboard(S, metrics):
         cs = [by_id[c] for c in m["cases"] if c in by_id]
         if not cs:
             continue
+        total = len(cs)
+        cs = sorted(cs, key=lambda e: parse_ts(e["ts"]), reverse=True)[:CASE_ROWS_MAX]
         rows = "".join(
             f"<tr><td>{html.escape(e['ts'][:16])}</td><td>{html.escape(e['kind'])}</td>"
             f"<td>{html.escape(str(e.get('case') or ''))}</td>"
             f"<td><code>{html.escape(json.dumps(e['body'], separators=(', ', ': ')))}</code></td>"
             f"<td>{html.escape(', '.join(e.get('query_ids') or []))}</td></tr>" for e in cs)
-        h.append(f"<details class='card'><summary>{html.escape(m['name'])} · {len(cs)} entries</summary>"
+        more = (f"<p class='d'>{total - len(cs)} more not shown; list all with "
+                f"<code>poc.py view --cases {html.escape(m['id'])}</code></p>" if total > len(cs) else "")
+        h.append(f"<details class='card'><summary>{html.escape(m['name'])} · {total} entries</summary>"
                  f"<div class='wrap'><table><tr><th>time</th><th>kind</th><th>case</th><th>body</th>"
-                 f"<th>query ids</th></tr>{rows}</table></div></details>")
+                 f"<th>query ids</th></tr>{rows}</table></div>{more}</details>")
     h.append("</main></body></html>")
     return "".join(h)
 
@@ -1097,7 +1115,23 @@ def cmd_metrics(S, a):
 
 
 def cmd_view(S, a):
+    if a.cases:
+        return view_cases(S, a)
     print(render_markdown(S, compute(S), "POC ledger"), end="")
+
+
+def view_cases(S, a):
+    m = next((m for m in compute(S) if m["id"] == a.cases), None)
+    if m is None:
+        sys.exit(f"unknown or unselected KPI: {a.cases}")
+    by_id = {e["id"]: e for e in S.entries}
+    cs = sorted((by_id[c] for c in m["cases"] if c in by_id), key=lambda e: parse_ts(e["ts"]), reverse=True)
+    rows = [{"id": e["id"], "ts": e["ts"], "kind": e["kind"], "case": e.get("case"),
+             "query_ids": e.get("query_ids") or []} for e in cs]
+    if a.json:
+        print(json.dumps(rows, indent=2))
+    for r in ([] if a.json else rows):
+        print("\t".join([r["id"], r["ts"], r["kind"], r["case"] or "", ",".join(r["query_ids"])]))
 
 
 def cmd_dashboard(S, a):
@@ -1201,7 +1235,9 @@ def main():
     p.add_argument("--human-approved", action="store_true", help=argparse.SUPPRESS)
     sp.add_parser("validate", help="check profile and every ledger line")
     sp.add_parser("metrics", help="KPI results as JSON")
-    sp.add_parser("view", help="KPI results as markdown")
+    p = sp.add_parser("view", help="KPI results as markdown")
+    p.add_argument("--cases", metavar="KPI_ID", help="list every entry behind one KPI, newest first")
+    p.add_argument("--json", action="store_true", help="with --cases: JSON output")
     p = sp.add_parser("dashboard", help="write the self-contained HTML dashboard")
     p.add_argument("--out")
     p = sp.add_parser("snapshot", help="write snapshots/week-N.md")
