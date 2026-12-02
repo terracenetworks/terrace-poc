@@ -44,17 +44,32 @@ Change to apply at the enforcement point after approval: <exact change, for a pe
 
 Holding or stepping down is always allowed. A step down needs no approval, but tell the approver.
 
-## Stage 1 · advisory analysis (weeks 1–2)
+## Daily traffic check (the whole run)
+
+Nothing is blocked in advisory mode (weeks 1–2), so this is the "what Terrace would have blocked"
+analysis. Keep doing it after a step up: it is also how the pack measures newly detected and
+newly blockable sources, which Terrace cannot see from its side.
 
 Each day:
 
-1. Read the `enforcement_point` logs for the day and collect the distinct source IPs.
+1. Read the `enforcement_point` logs for the previous day: every distinct source IP, its request
+   count, and whether the customer's current rules already blocked or flagged it.
 2. Ask which of them the POC feed lists: `pull_feed` with `config_id` and `ips` (up to 1,000 per
    call; batch larger days). `entries` are the matches, `not_in_feed` the rest. Never pull the
    whole feed into context.
-3. For each matched source, append an `advisory_flag` with `{source_ip, requests,
-   existing_controls_flagged, confidence_point}`. `existing_controls_flagged` is true when the
-   customer's current rules already blocked or flagged it.
+3. Write the day to a CSV with the header `ip,requests,in_feed,existing_controls_flagged` (one
+   row per source; `true`/`false`), and record it:
+
+   ```bash
+   poc.py traffic --day <YYYY-MM-DD> --file <day.csv> --query-id <each pull_feed query_id>
+   ```
+
+   It appends an `advisory_flag` for each source the feed lists, at
+   `profile.stage.b2.confidence_point`, and a `traffic_day` summary. It remembers the sources the
+   feed did not list in `terrace-poc/unknown_sources.json`; when the feed lists one of them on a
+   later day, it appends a `newly_blockable` entry. Run it once per day, oldest day first; a day
+   already recorded is refused. Keep `unknown_sources.json` with the ledger: without it, later
+   days cannot tell which sources were unknown before.
 
 At the end of week 1, suggest setup changes. If the customer has sent examples of what they
 consider false positives, say which confidence point would have avoided them. This is the

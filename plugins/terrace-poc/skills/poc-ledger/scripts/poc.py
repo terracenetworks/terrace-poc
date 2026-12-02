@@ -6,6 +6,7 @@ State lives in one directory (default ./terrace-poc): profile.json, ledger.jsonl
 """
 
 import argparse
+import csv
 import datetime as dt
 import html
 import json
@@ -77,6 +78,12 @@ KINDS = {
     "advisory_flag": (["b2"], ["source_ip", "requests:int", "existing_controls_flagged:bool",
                                "confidence_point"],
                       "Advisory analysis: a source Terrace would block, and whether existing controls did."),
+    "traffic_day": (["b2"], ["day:ts", "sources:int", "requests:int", "unknown_sources:int",
+                             "unknown_requests:int", "new_unknown_sources:int"],
+                    "One day of the customer's traffic sources checked against the POC feed (poc.py traffic)."),
+    "newly_blockable": (["b2"], ["source_ip", "unknown_since:ts", "blockable_ts:ts", "requests_while_unknown:int"],
+                        "A source seen in the customer's traffic while the POC feed did not list it, now "
+                        "listed at the agreed confidence point (poc.py traffic)."),
     "block_volume": (["b2"], ["week_start:ts", "blocked_requests:int"],
                      "Total requests blocked at the enforcement point in one week."),
     "false_block": (["b2"], ["source:complaint|sample", "detail", "source_ip?"],
@@ -385,8 +392,23 @@ def m_newly_detected(E, S):
 
 
 def m_newly_blockable(E, S):
-    return terrace_value(E, "b2.newly_blockable") or result(
-        None, "not measured yet: needs the traffic sample over time")
+    nb, td = of(E, "newly_blockable"), of(E, "traffic_day")
+    if not td:
+        return terrace_value(E, "b2.newly_blockable") or result(
+            None, "no traffic checked yet: run poc.py traffic each day")
+    first = {}
+    for e in sorted(nb, key=lambda e: parse_ts(e["body"]["blockable_ts"])):
+        first.setdefault(e["body"]["source_ip"], e["body"])
+    unknown = sum(e["body"]["new_unknown_sources"] for e in td)
+    unknown_req = sum(e["body"]["unknown_requests"] for e in td)
+    req = sum(b["requests_while_unknown"] for b in first.values())
+    days = med([hours(b["unknown_since"], b["blockable_ts"]) / 24 for b in first.values()])
+    return result(len(first), f"{len(first)} of {unknown} previously unknown sources now listed at the agreed point",
+                  unknown, unit="sources",
+                  breakdown={"share of previously unknown sources": rate_display(len(first), unknown, ci=False),
+                             "share of previously unknown requests": rate_display(req, unknown_req, ci=False),
+                             "median days from unknown to listed": days},
+                  cases=[e["id"] for e in nb])
 
 
 def m_false_blocks(E, S):
@@ -1067,6 +1089,87 @@ def cmd_append(S, a):
     print(e["id"])
 
 
+TRUE = {"true", "1", "yes", "y"}
+
+
+def cmd_traffic(S, a):
+    """Check one day of the customer's traffic sources against the POC feed.
+
+    The CSV has a header with ip, requests, in_feed and optionally
+    existing_controls_flagged; one row per source (repeats are summed). Sources the
+    feed did not list are remembered in unknown_sources.json, so a later day on
+    which the feed lists one records it as newly_blockable.
+    """
+    try:
+        day = parse_ts(a.day + "T00:00:00Z")
+    except (ValueError, TypeError):
+        sys.exit("--day must be YYYY-MM-DD")
+    day_ts = iso(day)
+    if any(e["body"]["day"] == day_ts for e in of(S.entries, "traffic_day")):
+        sys.exit(f"{a.day} is already recorded; correct it with append --supersedes, not a second run")
+    point = S.profile.get("stage", {}).get("b2", {}).get("confidence_point")
+    if not point:
+        sys.exit("profile.stage.b2.confidence_point is not set; run terrace-connect to refresh the profile")
+    rows = {}
+    with open(a.file, newline="", encoding="utf-8") as f:
+        for n, r in enumerate(csv.DictReader(f), 2):
+            ip = (r.get("ip") or "").strip()
+            if not ip or r.get("in_feed") is None:
+                sys.exit(f"{a.file} line {n}: needs ip, requests and in_feed columns")
+            try:
+                req = int(r.get("requests") or 0)
+            except ValueError:
+                sys.exit(f"{a.file} line {n}: requests must be an integer")
+            cur = rows.setdefault(ip, {"requests": 0, "in_feed": False, "flagged": False})
+            cur["requests"] += req
+            cur["in_feed"] |= r["in_feed"].strip().lower() in TRUE
+            cur["flagged"] |= (r.get("existing_controls_flagged") or "").strip().lower() in TRUE
+    upath = os.path.join(S.dir, "unknown_sources.json")
+    unknown = {}
+    if os.path.exists(upath):
+        with open(upath, encoding="utf-8") as f:
+            unknown = json.load(f)
+    noon = iso(day + dt.timedelta(hours=12))  # buckets every entry into the traffic's own week
+    base = {"ts": noon, "playbook": "b2", "case": None, "query_ids": a.query_id or [], "by": "agent"}
+    new, nu, nb_count = [], 0, 0
+    for ip in sorted(rows):
+        r = rows[ip]
+        if r["in_feed"]:
+            new.append({**base, "kind": "advisory_flag", "body": {
+                "source_ip": ip, "requests": r["requests"], "existing_controls_flagged": r["flagged"],
+                "confidence_point": point}})
+            if ip in unknown:
+                u = unknown.pop(ip)
+                new.append({**base, "kind": "newly_blockable", "body": {
+                    "source_ip": ip, "unknown_since": u["first"], "blockable_ts": day_ts,
+                    "requests_while_unknown": u["requests"]}})
+                nb_count += 1
+        elif ip in unknown:
+            unknown[ip]["requests"] += r["requests"]
+        else:
+            unknown[ip] = {"first": day_ts, "requests": r["requests"]}
+            nu += 1
+    unk = [r for r in rows.values() if not r["in_feed"]]
+    new.append({**base, "kind": "traffic_day", "body": {
+        "day": day_ts, "sources": len(rows), "requests": sum(r["requests"] for r in rows.values()),
+        "unknown_sources": len(unk), "unknown_requests": sum(r["requests"] for r in unk),
+        "new_unknown_sources": nu}})
+    for e in new:
+        e["id"] = str(uuid.uuid4())
+        errs = validate_entry(e)
+        if errs:
+            sys.exit("not appended:\n  " + "\n  ".join(errs))
+    os.makedirs(S.dir, exist_ok=True)
+    with open(S.ledger_path, "a", encoding="utf-8") as f:
+        f.writelines(json.dumps(e, separators=(",", ":")) + "\n" for e in new)
+    tmp = upath + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(unknown, f, separators=(",", ":"))
+    os.replace(tmp, upath)
+    print(f"{a.day}: {len(rows)} sources, {len(rows) - len(unk)} in the feed, {len(unk)} not "
+          f"({nu} first seen today); {nb_count} newly blockable")
+
+
 def cmd_validate(S, a):
     problems = []
     if not S.profile:
@@ -1245,6 +1348,10 @@ def main():
     p = sp.add_parser("today", help="today's tasks from the day plans")
     p.add_argument("--date", help="pretend today is this date (YYYY-MM-DD)")
     sp.add_parser("slots", help="slot bindings, rungs and last checks")
+    p = sp.add_parser("traffic", help="B2: record one day of traffic sources checked against the POC feed")
+    p.add_argument("--day", required=True, help="the traffic's day (YYYY-MM-DD)")
+    p.add_argument("--file", required=True, help="CSV: ip, requests, in_feed[, existing_controls_flagged]")
+    p.add_argument("--query-id", action="append", help="pull_feed query_id(s) behind the in_feed column")
     p = sp.add_parser("flags", help="B4 flagged IPs matching a severity and frequency filter")
     p.add_argument("--filter", help="name of a filter in settings.b4_filters")
     p.add_argument("--tier", action="append", choices=B4_TIERS, help="tier to include (repeatable; default all)")

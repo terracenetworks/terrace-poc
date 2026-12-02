@@ -12,12 +12,12 @@
     },
     {
       "id": "b2-advisory",
-      "days": "1-14",
-      "title": "Advisory analysis: what Terrace would have blocked",
+      "days": "*",
+      "title": "Daily traffic check: what Terrace would block, and what it newly lists",
       "skill": "b2-blocked-review",
       "owner": "agent",
-      "do": "Match the POC feed against yesterday's enforcement-point traffic and record each matched source. Nothing is blocked in this stage.",
-      "records": ["advisory_flag"]
+      "do": "Match the POC feed against yesterday's enforcement-point traffic and record the day with poc.py traffic. Nothing is blocked in advisory mode.",
+      "records": ["advisory_flag", "traffic_day", "newly_blockable"]
     },
     {
       "id": "b2-setup-suggestions",
