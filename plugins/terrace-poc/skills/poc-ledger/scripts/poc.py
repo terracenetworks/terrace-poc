@@ -95,7 +95,7 @@ KINDS = {
                   "Terrace flagged a source before another source did."),
     "stage_approval": (["b2"], ["from_stage:advisory|low_weight|raised_weight",
                                 "to_stage:advisory|low_weight|raised_weight", "weight:num", "approver",
-                                "approved_ts:ts", "kpis_reviewed:bool"],
+                                "approved_ts:ts", "kpis_reviewed:bool", "approval_ref"],
                        "A human approval of a step up in Terrace's weight. Never written by an agent "
                        "on its own authority."),
     # b3
@@ -1077,7 +1077,7 @@ def cmd_append(S, a):
         e["supersedes"] = a.supersedes
     if a.kind == "stage_approval" and not a.human_approved:
         sys.exit("stage_approval records a person's approval. Re-run with --human-approved only after the "
-                 "named approver has approved this step in the Terrace dashboard.")
+                 "named approver has signed off this step in writing, and put that sign-off in approval_ref.")
     errs = validate_entry(e)
     if a.supersedes and a.supersedes not in {x.get("id") for x in S.raw}:
         errs.append(f"--supersedes {a.supersedes}: no ledger entry has that id")
@@ -1273,7 +1273,7 @@ def cmd_today(S, a):
     st = S.profile.get("stage", {}).get("b2")
     if st:
         print(f"B2 stage: {st.get('current', 'advisory')} (weight {st.get('weight', 0)}). "
-              "Any step up needs the named approver's approval in the Terrace dashboard.")
+              "Any step up needs the named approver's written sign-off.")
     if not tasks:
         print("No scheduled tasks today. Record anything that happened with poc-ledger.")
     for t in tasks:

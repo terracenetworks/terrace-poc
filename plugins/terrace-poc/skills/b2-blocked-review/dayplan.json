@@ -52,7 +52,7 @@
       "title": "Step-up case: advisory → low weight (human approval required)",
       "skill": "b2-blocked-review",
       "owner": "human",
-      "do": "Prepare the step-up case and send it to the named approver. Do not change anything until they approve in the Terrace dashboard.",
+      "do": "Prepare the step-up case and send it to the named approver. Do not change anything until they sign off in writing.",
       "records": []
     },
     {
@@ -70,7 +70,7 @@
       "title": "Record any approved step up",
       "skill": "b2-blocked-review",
       "owner": "agent",
-      "do": "If profile.stage.b2 changed, or the approver confirms an approval, record stage_approval with --human-approved --by <approver>, and give the person applying the change the exact enforcement-point edit.",
+      "do": "When the named approver signs off in writing, give the person applying the change the exact enforcement-point edit, then record stage_approval with --human-approved --by <approver> and the sign-off's link as approval_ref.",
       "records": ["stage_approval"]
     }
   ]

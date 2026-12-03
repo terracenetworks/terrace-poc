@@ -34,8 +34,9 @@ the reasons and nothing is written. Fix the input and append again.
 - **Never change history.** To correct an entry, append a new one with `--supersedes <old id>`.
   The old one drops out of every metric but stays in the file.
 - **`stage_approval` records a person's decision.** Append it only after the approver named in the
-  profile has approved the step in the Terrace dashboard. The script refuses it without
-  `--human-approved`, and you must not pass that flag on your own judgement.
+  profile has signed off the step in writing; put the link or reference to that sign-off in
+  `approval_ref`. The script refuses it without `--human-approved`, and you must not pass that
+  flag on your own judgement.
 - `terrace_kpi` entries copy numbers Terrace reports through the `poc_kpis` tool (see
   `poc-snapshot`). Use `--by terrace`.
 

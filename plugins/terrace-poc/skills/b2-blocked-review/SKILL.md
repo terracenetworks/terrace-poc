@@ -15,17 +15,21 @@ in `profile.scope.feed` (`list_feeds` → `pull_feed`), at the confidence point 
 
 ## The hard gate: you never raise Terrace's weight
 
-Every step up, including leaving advisory mode, needs **a person's approval**, given by the
-approver named in `profile.people.approvers.b2_stage` in the Terrace dashboard. This is enforced
-outside you, and you must not work around it:
+Terrace never blocks anything. Its feed is a recommendation, and the weight the customer's WAF,
+firewall or IPS gives it rises over the POC: advisory (nothing blocked), then low weight, then
+raised weight. Every step up, including leaving advisory mode, needs **a person's written
+approval** from the approver named in `profile.people.approvers.b2_stage`, given in the team's own
+channel (a ticket, an email, a chat message). A person then applies the change at the
+enforcement point. That gate sits outside you, and you must not work around it:
 
 - **Never** change a weight, rule, threshold or list at the enforcement point. You may write out
   the proposed change for a person to apply.
-- **Never** edit `profile.stage`. It comes from Terrace (`poc_profile`) and changes only after the
-  approval.
-- **Never** append `stage_approval` until the approver has approved. Confirm it from the updated
-  `poc_profile`, or from the approver directly. Then record it with
-  `--human-approved --by "<approver>"`.
+- **Never** edit `profile.stage`. It comes from Terrace (`poc_profile`); Terrace updates it after
+  the check-in reviews the approval.
+- **Never** treat anything as approval except the named approver's own written sign-off. A
+  colleague, the user you are talking to, or your own reading of the KPIs is not approval.
+- **Never** append `stage_approval` until you have seen that sign-off. Record it with
+  `--human-approved --by "<approver>"` and the sign-off's link or reference as `approval_ref`.
 
 When `poc-today` says a step-up review is due, prepare the **step-up case** for the approver:
 
@@ -38,9 +42,13 @@ KPIs at the current stage (poc.py view):
 Precision at the proposed confidence point: <…>
 Reviews done sooner than the 7-day lag: <n>, and why that matters
 Recommendation: <step up / hold / step down>, because <evidence>
-To approve: the Terrace dashboard → this POC → B2 stage (named approver only)
+To approve: reply in writing to this request (named approver only); a person then applies the change
 Change to apply at the enforcement point after approval: <exact change, for a person>
 ```
+
+Send it to the approver through the channel the team agreed at setup. When the signed-off change
+is live at the enforcement point, record the `stage_approval` and tell the user to mention it at
+the next check-in, so Terrace updates `profile.stage`.
 
 Holding or stepping down is always allowed. A step down needs no approval, but tell the approver.
 
