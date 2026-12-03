@@ -1,0 +1,28 @@
+{
+  "name": "terrace-poc",
+  "version": "0.1.0",
+  "description": "Run a Terrace Networks proof of concept: connect to Terrace, learn your tools, follow the day plan, and record and report the KPIs in a local ledger.",
+  "author": {
+    "name": "Terrace Networks",
+    "url": "https://www.terracenetworks.com"
+  },
+  "homepage": "https://github.com/terracenetworks/terrace-poc",
+  "repository": "https://github.com/terracenetworks/terrace-poc",
+  "keywords": [
+    "security",
+    "threat-intelligence",
+    "poc",
+    "mcp"
+  ],
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Terrace POC",
+    "shortDescription": "Run a Terrace proof of concept and record its KPIs.",
+    "developerName": "Terrace Networks",
+    "category": "Security",
+    "websiteURL": "https://www.terracenetworks.com",
+    "defaultPrompt": [
+      "Run terrace-connect to start the Terrace POC."
+    ]
+  }
+}

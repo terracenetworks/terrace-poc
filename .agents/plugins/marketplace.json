@@ -1,0 +1,19 @@
+{
+  "name": "terrace-poc",
+  "interface": {
+    "displayName": "Terrace POC"
+  },
+  "plugins": [
+    {
+      "name": "terrace-poc",
+      "source": {
+        "source": "local",
+        "path": "./plugins/terrace-poc"
+      },
+      "policy": {
+        "installation": "AVAILABLE"
+      },
+      "category": "Security"
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "terrace-poc",
+  "description": "Skills a customer's agent runs during a Terrace Networks proof of concept.",
+  "owner": {
+    "name": "Terrace Networks",
+    "url": "https://www.terracenetworks.com"
+  },
+  "plugins": [
+    {
+      "name": "terrace-poc",
+      "source": "./plugins/terrace-poc",
+      "description": "Run a Terrace proof of concept: connect to Terrace, learn your tools, follow the day plan, and record and report the KPIs.",
+      "category": "security",
+      "tags": ["security", "threat-intelligence", "poc", "mcp"]
+    }
+  ]
+}
