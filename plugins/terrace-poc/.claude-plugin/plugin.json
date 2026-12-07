@@ -1,7 +1,7 @@
 {
   "name": "terrace-poc",
   "displayName": "Terrace POC",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Run a Terrace Networks proof of concept: connect to Terrace, learn your tools, follow the day plan, and record and report the KPIs in a local ledger.",
   "author": {
     "name": "Terrace Networks",
@@ -10,6 +10,7 @@
   "homepage": "https://github.com/terracenetworks/terrace-poc",
   "repository": "https://github.com/terracenetworks/terrace-poc",
   "privacyPolicyUrl": "https://www.terracenetworks.com/legal/privacy/",
+  "license": "Apache-2.0",
   "keywords": [
     "security",
     "threat-intelligence",

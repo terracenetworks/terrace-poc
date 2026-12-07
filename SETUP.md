@@ -1,5 +1,5 @@
 These are the setup instructions from Terrace Networks for a Terrace proof of concept (POC),
-version 0.1.0. They are published at https://github.com/terracenetworks/terrace-poc/blob/main/SETUP.md, where you can check
+version 0.1.1. They are published at https://github.com/terracenetworks/terrace-poc/blob/main/SETUP.md, where you can check
 them again at any time.
 
 Complete the steps yourself by running the commands directly. They do only two things:
@@ -75,7 +75,7 @@ When you are done, tell the user:
 
 ```
 ┌─ Terrace POC skills installed ───────────────────────┐
-│  ✓ Skills  <path>                       v0.1.0
+│  ✓ Skills  <path>                       v0.1.1
 │  ✓ MCP     terrace → api.terracenetworks.com/mcp
 │
 │  Restart your agent, then run terrace-connect

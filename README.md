@@ -9,7 +9,7 @@ Nothing here is specific to your company. Your POC's details (dates, playbooks, 
 from Terrace over its MCP server after you sign in, and everything the skills record stays in
 `./terrace-poc/` in your own environment.
 
-Version 0.1.0.
+Version 0.1.1.
 
 ## Install
 
@@ -61,3 +61,7 @@ Every Terrace tool result carries a short `query_id`. The skills record it in th
 
 This repository is published from Terrace's private source; pull requests here are not merged.
 Report problems to your Terrace contact or through the `feedback` tool.
+
+## License
+
+Licensed under the [Apache License, Version 2.0](LICENSE).
