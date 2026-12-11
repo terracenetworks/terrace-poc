@@ -1,14 +1,14 @@
 {
   "name": "terrace-poc",
   "displayName": "Terrace POC",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Run a Terrace Networks proof of concept: connect to Terrace, learn your tools, follow the day plan, and record and report the KPIs in a local ledger.",
   "author": {
     "name": "Terrace Networks",
     "url": "https://www.terracenetworks.com"
   },
-  "homepage": "https://github.com/terracenetworks/terrace-poc",
-  "repository": "https://github.com/terracenetworks/terrace-poc",
+  "homepage": "https://github.com/terracenetworks/terrace-skill-packs",
+  "repository": "https://github.com/terracenetworks/terrace-skill-packs",
   "privacyPolicyUrl": "https://www.terracenetworks.com/legal/privacy/",
   "license": "Apache-2.0",
   "keywords": [
@@ -17,10 +17,5 @@
     "poc",
     "mcp"
   ],
-  "mcpServers": {
-    "terrace": {
-      "type": "http",
-      "url": "https://api.terracenetworks.com/mcp"
-    }
-  }
+  "dependencies": ["terrace"]
 }

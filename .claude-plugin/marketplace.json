@@ -1,12 +1,19 @@
 {
   "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
-  "name": "terrace-poc",
-  "description": "Skills a customer's agent runs during a Terrace Networks proof of concept.",
+  "name": "terrace-skill-packs",
+  "description": "Skills from Terrace Networks for AI agents that use Terrace threat intelligence.",
   "owner": {
     "name": "Terrace Networks",
     "url": "https://www.terracenetworks.com"
   },
   "plugins": [
+    {
+      "name": "terrace",
+      "source": "./plugins/terrace",
+      "description": "Use Terrace threat intelligence from your agent: the Terrace MCP server, and the threat-hunting skill that turns one indicator into the operation behind it, investigates CVEs, writes a daily brief, and checks all of it against your own telemetry.",
+      "category": "security",
+      "tags": ["security", "threat-intelligence", "threat-hunting", "mcp"]
+    },
     {
       "name": "terrace-poc",
       "source": "./plugins/terrace-poc",

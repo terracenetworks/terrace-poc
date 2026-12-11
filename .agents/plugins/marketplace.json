@@ -1,9 +1,20 @@
 {
-  "name": "terrace-poc",
+  "name": "terrace-skill-packs",
   "interface": {
-    "displayName": "Terrace POC"
+    "displayName": "Terrace"
   },
   "plugins": [
+    {
+      "name": "terrace",
+      "source": {
+        "source": "local",
+        "path": "./plugins/terrace"
+      },
+      "policy": {
+        "installation": "AVAILABLE"
+      },
+      "category": "Security"
+    },
     {
       "name": "terrace-poc",
       "source": {

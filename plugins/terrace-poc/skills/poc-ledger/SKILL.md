@@ -1,6 +1,6 @@
 ---
 name: poc-ledger
-description: Record Terrace POC KPI data (agent proposals and analyst decisions, ratings, blocks, sample reviews, tier verdicts, behaviours routed, lead times, stage approvals) in the append-only ledger at terrace-poc/ledger.jsonl. Use whenever a POC task produces a result, when a person reports a verdict, or to correct an earlier entry.
+description: Record Terrace POC KPI data (agent proposals and analyst decisions, ratings, blocks, sample reviews, tier verdicts, behaviours routed, lead times, stage approvals, pivots) in the append-only ledger at terrace-poc/ledger.jsonl. Use whenever a POC task produces a result, when a person reports a verdict, or to correct an earlier entry.
 ---
 
 # The POC ledger

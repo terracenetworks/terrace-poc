@@ -4,9 +4,9 @@
       "id": "core-connect",
       "days": "0",
       "title": "Connect Terrace and discover the customer's tools",
-      "skill": "terrace-connect",
+      "skill": "poc-connect",
       "owner": "agent",
-      "do": "Run terrace-connect, then terrace-discover, until every slot this POC needs is bound and has a passing slot_check. Print the completion box for the kickoff thread.",
+      "do": "Run terrace-connect, which hands over to poc-connect, until every slot this POC needs is bound and has a passing slot_check. Print the completion box for the kickoff thread.",
       "records": ["slot_check", "note"]
     },
     {

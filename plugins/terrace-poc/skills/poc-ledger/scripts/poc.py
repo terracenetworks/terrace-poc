@@ -61,6 +61,15 @@ KINDS = {
     "terrace_kpi": (["b1", "b2", "b3", "b4a", "b4b"],
                     ["kpi", "value:num", "period_start:ts?", "period_end:ts?", "source?"],
                     "A Terrace-measured KPI value, from the poc_kpis tool."),
+    "pivot": (["core", "b1", "b2", "b3", "b4a", "b4b"],
+              ["seed_kind:ip|alert|cve|behaviour|port|domain|host|other", "seed", "hops:int", "axes",
+               "kept:int", "joined:bool", "verdict:targeted|opportunistic_relevant|background_noise|undetermined",
+               "join_window_days:int?", "join_hits:int?", "novel_hits:int?", "alerts_closed:int?",
+               "terrace_first_ts:ts?", "our_first_ts:ts?", "actions?", "chain?"],
+              "One investigation run with terrace-threat-hunting. hops is how many pivots were made and axes names "
+              "them; kept is the related entities left after pruning; joined says whether they were searched "
+              "for in the customer's telemetry; novel_hits is the join hits that never raised an alert; "
+              "alerts_closed is the alerts a person closed on this evidence."),
     # b1
     "evidence": (["b1"], ["alert_id", "alert_type", "source_ip", "seen:bool"],
                  "Terrace evidence pulled for one alert; seen=false when Terrace has no record."),
@@ -664,6 +673,59 @@ def m_b4b_action(E, S):
                   unit="h", cases=[e["id"] for e in of(E, "fix")])
 
 
+def m_pivot_depth(E, S):
+    """Median pivots made before a verdict."""
+    p = of(E, "pivot")
+    v = med([e["body"]["hops"] for e in p])
+    return result(v, f"median {v:g} hops over {len(p)} investigations" if p else "no data yet", len(p),
+                  unit="hops", cases=[e["id"] for e in p])
+
+
+def m_pivot_expansion(E, S):
+    """Median related entities kept per seed, after pruning."""
+    p = of(E, "pivot")
+    v = med([e["body"]["kept"] for e in p])
+    return result(v, f"median {v:g} entities per seed over {len(p)} investigations" if p else "no data yet",
+                  len(p), unit="entities", cases=[e["id"] for e in p])
+
+
+def m_pivot_join_hits(E, S):
+    """Share of investigations joined into the customer's telemetry that found the operation there."""
+    j = [e for e in of(E, "pivot") if e["body"]["joined"]]
+    k = sum(1 for e in j if (e["body"].get("join_hits") or 0) > 0)
+    n_all = len(of(E, "pivot"))
+    return result(pct(k, len(j)), rate_display(k, len(j)), len(j), wilson(k, len(j)), unit="%",
+                  breakdown={"joined": rate_display(len(j), n_all, ci=False)}, cases=[e["id"] for e in j])
+
+
+def m_pivot_novel_hits(E, S):
+    """Entities found in the customer's telemetry that had never raised an alert."""
+    p = [e for e in of(E, "pivot") if e["body"].get("novel_hits") is not None]
+    v = sum(e["body"]["novel_hits"] for e in p)
+    return result(v if p else None, f"{v} across {len(p)} investigations" if p else "no data yet", len(p),
+                  unit="entities", cases=[e["id"] for e in p if e["body"]["novel_hits"]])
+
+
+def m_pivot_noise_closed(E, S):
+    """Alerts closed as background noise on a pivot's evidence chain."""
+    p = [e for e in of(E, "pivot") if e["body"]["verdict"] == "background_noise"
+         and e["body"].get("alerts_closed") is not None]
+    v = sum(e["body"]["alerts_closed"] for e in p)
+    return result(v if p else None, f"{v} alerts across {len(p)} operations" if p else "no data yet", len(p),
+                  unit="alerts", cases=[e["id"] for e in p])
+
+
+def m_pivot_lead(E, S):
+    """Median hours from Terrace first seeing an operation to it first reaching the customer."""
+    p = [e for e in of(E, "pivot") if e["body"].get("terrace_first_ts") and e["body"].get("our_first_ts")]
+    xs = [hours(e["body"]["terrace_first_ts"], e["body"]["our_first_ts"]) for e in p]
+    v = med(xs)
+    return result(v, f"median {v:g} h over {len(p)} operations" if p else "no data yet", len(p), unit="h",
+                  points={"strip": [round(x, 1) for x in xs]}, cases=[e["id"] for e in p])
+
+
+ALL = list(PLAYBOOKS)
+
 # (id, playbooks, name, measured_by, effort, fn)
 KPIS = [
     ("b1.useful_rate", ["b1"], "Usefulness rating", "terrace", "none", m_useful_rate),
@@ -692,6 +754,12 @@ KPIS = [
     ("b4b.lead_public", ["b4b"], "Lead time over public feeds", "customer", "low", m_b4b_lead),
     ("b4b.listings_avoided", ["b4b"], "Listings avoided", "shared", "low", m_b4b_avoided),
     ("b4b.time_to_action", ["b4b"], "Time to action", "customer", "low", m_b4b_action),
+    ("pivot.depth", ALL, "Pivot depth", "customer", "none", m_pivot_depth),
+    ("pivot.expansion", ALL, "Expansion per seed", "customer", "none", m_pivot_expansion),
+    ("pivot.join_hit_rate", ALL, "Join-back hit rate", "customer", "none", m_pivot_join_hits),
+    ("pivot.novel_hits", ALL, "Hits that never alerted", "customer", "none", m_pivot_novel_hits),
+    ("pivot.noise_closed", ALL, "Noise closed with evidence", "customer", "low", m_pivot_noise_closed),
+    ("pivot.lead_time", ALL, "Lead time to the customer's edge", "customer", "none", m_pivot_lead),
 ]
 KPI_BY_ID = {k[0]: k for k in KPIS}
 
@@ -726,7 +794,11 @@ def target_status(value, target, n=None, ci=None, min_n=10):
 def selected_kpis(S):
     chosen = S.profile.get("kpis") or []
     if chosen:
-        return [(c, KPI_BY_ID[c["id"]]) for c in chosen if c.get("id") in KPI_BY_ID]
+        out = [(c, KPI_BY_ID[c["id"]]) for c in chosen if c.get("id") in KPI_BY_ID]
+        if of(S.entries, "pivot"):  # recorded pivots are shown even when the agreement predates them
+            ids = {c.get("id") for c in chosen}
+            out += [({"id": k[0]}, k) for k in KPIS if k[0].startswith("pivot.") and k[0] not in ids]
+        return out
     pbs = set(S.playbooks())
     return [({"id": k[0]}, k) for k in KPIS if pbs & set(k[1])]
 
@@ -989,7 +1061,7 @@ def render_dashboard(S, metrics):
 # --- day plan ---------------------------------------------------------------------------------
 
 def find_dayplan(skill):
-    base = os.path.dirname(os.path.dirname(SCRIPT_DIR))  # installed: the skills dir; repo: skills/core
+    base = os.path.dirname(os.path.dirname(SCRIPT_DIR))  # installed: the skills dir; repo: skills/terrace-poc/core
     for cand in (os.path.join(base, skill, "dayplan.json"),
                  os.path.join(os.path.dirname(base), "playbooks", skill, "dayplan.json"),
                  os.path.join(os.path.dirname(base), "core", skill, "dayplan.json")):
@@ -1109,7 +1181,7 @@ def cmd_traffic(S, a):
         sys.exit(f"{a.day} is already recorded; correct it with append --supersedes, not a second run")
     point = S.profile.get("stage", {}).get("b2", {}).get("confidence_point")
     if not point:
-        sys.exit("profile.stage.b2.confidence_point is not set; run terrace-connect to refresh the profile")
+        sys.exit("profile.stage.b2.confidence_point is not set; run poc-connect to refresh the profile")
     rows = {}
     with open(a.file, newline="", encoding="utf-8") as f:
         for n, r in enumerate(csv.DictReader(f), 2):
@@ -1197,7 +1269,7 @@ def cmd_validate(S, a):
                 problems.append(f"profile: slot {name} rung must be one of {RUNGS}")
         need = {s for s, pbs in SLOTS.items() if set(pbs) & set(S.playbooks())}
         for s in sorted(need - set(S.profile.get("slots", {}))):
-            problems.append(f"profile: slot {s} is needed by this POC but not in profile.slots (run terrace-discover)")
+            problems.append(f"profile: slot {s} is needed by this POC but not in profile.slots (run poc-connecr)")
         problems += [f"profile: {p}" for p in b4_filter_problems(b4_filters(S))]
     for n, err in S.bad_lines:
         problems.append(f"ledger line {n}: not JSON ({err})")
@@ -1266,7 +1338,7 @@ def cmd_today(S, a):
     today = parse_ts(a.date) if a.date else now_utc()
     day, tasks = today_tasks(S, today)
     if day is None:
-        sys.exit("profile has no poc.run_start; run terrace-connect first")
+        sys.exit("profile has no poc.run_start; run poc-connect first")
     run_days = S.setting("run_days", 30)
     phase = "connect (before the run)" if day < 1 else "readout" if day > run_days else f"run day {day} of {run_days}"
     print(f"{today.date()} · {phase}")

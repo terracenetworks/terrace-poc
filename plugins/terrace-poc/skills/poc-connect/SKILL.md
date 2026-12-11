@@ -1,24 +1,20 @@
 ---
-name: terrace-connect
-description: Connect this agent to Terrace for a proof of concept and prove the connection works. Use right after the Terrace POC setup instructions finish, when the user says "connect Terrace", "set up the POC", or when terrace-poc/profile.json is missing, and again if Terrace tools start failing mid-POC.
+name: poc-connect
+description: Connect a Terrace proof of concept: fetch the POC profile, prove the data path on the cases Terrace prepared, bind and check the slots this POC needs, and print the Phase 3 evidence. Use when terrace-connect hands over for a POC, when terrace-poc/profile.json is missing, when a slot check fails, or to refresh the profile mid-POC.
 ---
 
-# Connect Terrace for the POC
+# Connect the POC
 
 This is Phase 3 of the POC ("Connect"). Its checkpoint is: **data is flowing, and the team is
-trained.** You produce the evidence for the first half. Work through the steps in order and stop
-at the first one that fails.
+trained.** You produce the evidence for the first half. `terrace-connect` has already checked the
+MCP server; if it has not been run, run it first. Work through the steps in order and stop at the
+first one that fails.
 
 All POC state lives in `./terrace-poc/`. The tool for it is the `poc.py` script in the
 `poc-ledger` skill. Find it next to this skill (`../poc-ledger/scripts/poc.py`) and call it as
 `python3 <path>/poc.py …`. Below it is written as `poc.py`.
 
-## 1. Check the Terrace MCP server
-
-Call the Terrace `capabilities` tool. If it is missing, the MCP server is not registered or this
-session started before it was. Tell the user to restart the agent and stop.
-
-From the result, confirm the scopes this POC needs:
+## 1. Check the scopes this POC needs
 
 | playbook | scope | used for |
 |---|---|---|
@@ -26,8 +22,7 @@ From the result, confirm the scopes this POC needs:
 | all | `mcp:feeds` | the POC profile and Terrace's KPIs; for B2, B4A and B4B also the POC's feed and the alerts on the customer's ranges |
 | B2, B3 (optional) | `mcp:pcap` | raw traffic for reviews; each query spends the account's allowance |
 
-A missing scope means the user approved too little at sign-in. Ask them to reconnect the Terrace
-server and approve it. Do not continue without `mcp:read` and `mcp:feeds`.
+Do not continue without `mcp:read` and `mcp:feeds`.
 
 ## 2. Get the profile
 
@@ -36,9 +31,9 @@ Terrace wrote it from the signed POC agreement.
 
 Call the `poc_profile` tool. Its `profile` object is Terrace's half of the profile. Write it to
 `terrace-poc/profile.json`: if the file already exists, replace every top-level key the tool
-returned and keep `slots`, which only this agent fills in (through `terrace-discover`). If the tool
-says the account has no POC profile, stop and tell the user to ask their Terrace contact: the
-profile is set up before the setup prompt goes out.
+returned and keep `slots`, which only this agent fills in. If the tool says the account has no
+POC profile, stop and tell the user to ask their Terrace contact: the profile is set up before
+the setup prompt goes out.
 
 Never invent profile values. If something is missing, ask Terrace through the user. Do not edit
 `poc`, `playbooks`, `scope`, `kpis`, `settings` or `stage` yourself: they come from Terrace, and
@@ -69,12 +64,37 @@ an entry with `--query-id`.
 ## 4. Record the pack version
 
 Read the `VERSION` file at the root of the plugin or repository these skills came from (one level
-above the skills directory; for a clone, `~/.terrace-poc/VERSION`) and add it to the connect note.
-`poc-today` checks for updates from then on.
+above the skills directory; for a clone, `VERSION` at the clone's root) and add it to the connect
+note. `poc-today` checks for updates from then on.
 
-## 5. Discover, then report
+## 5. Bind and prove the slots
 
-Run the `terrace-discover` skill. When it finishes, print this and fill in the values:
+`poc.py slots` lists the slots this POC needs and their state. Bind each with the
+`terrace-discover` skill: a slot is one of its jobs, with the same name, sources, ladder and
+record shape. Three things are particular to a POC:
+
+- **Record in the profile.** Bindings go in `terrace-poc/profile.json` under `slots.<name>`, not
+  in `./terrace/environment.json`. `scope` in the profile already lists alert types, enforcement
+  points, products, IP ranges and the feed, and a customized POC may arrive with slots bound.
+- **Which playbook needs which slot:** B1 `alert_source`, `decision_log`, `enforcement_point`;
+  B2 `enforcement_point`, `sample_store`; B3 `vuln_workflow`, `source_code` (optional); B4A and
+  B4B `alert_destination`, `comparison_detections`; `ticketing` only for `poc-ledger-sync`. An
+  `unbound` slot costs the KPIs that read it: say which.
+- **Prove each one in the ledger.** Run the slot's probe on a known case and record it:
+
+  ```bash
+  poc.py append --playbook core --kind slot_check --body '{"slot":"alert_source","result":"pass","detail":"pulled alert 8812, src 203.0.113.7"}'
+  ```
+
+  `core` entries are allowed only for `slot_check`. These checks are the evidence for the Phase 3
+  checkpoint, and `poc-snapshot` repeats them weekly.
+
+Keep customer data in `terrace-poc/`. Do not paste sample records into anything sent to Terrace
+unless the POC agreement says Terrace receives that data.
+
+## 6. Report
+
+Print this and fill in the values:
 
 ```
 ┌─ Terrace POC connected ─────────────────────────────┐
